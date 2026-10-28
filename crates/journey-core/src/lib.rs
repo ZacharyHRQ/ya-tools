@@ -1,0 +1,18 @@
+//! Pure business rules for the discipleship journey (design 004).
+//!
+//! No database, web or Worker code lives here, so everything is tested with
+//! plain `cargo test`. The Worker crate loads events from D1, calls these
+//! functions, and renders the result.
+
+mod access;
+mod catalogue;
+mod events;
+mod journey;
+
+pub use access::{Action, Actor, Role, Scope, can};
+pub use catalogue::{ActivityType, Area, Catalogue, CatalogueError, Cycle, Display, Field, Rule, Stage};
+pub use events::{Event, EventKind, Item, ItemState, Note, NotAllowed, Source, next_state, replay};
+pub use journey::{AreaView, YearMonth, area_view, giving_months, last_updated};
+
+/// The seed catalogue shipped with the app (`catalogue/catalogue.toml`).
+pub const SEED_CATALOGUE: &str = include_str!("../../../catalogue/catalogue.toml");

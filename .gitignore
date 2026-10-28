@@ -17,3 +17,6 @@ design_draft.md
 
 # wrangler local state (contains account details)
 .wrangler/
+
+# rust
+target/

@@ -1,0 +1,282 @@
+# Brighton Journey catalogue: seed data for areas, activity types and stage rules.
+# Source of truth for values: docs/domain/brighton-journey.md. Change that doc first.
+#
+# Rule kinds (stage conditions):
+#   { count    = { type = "<activity>", n = N } }            N entries of a type
+#   { distinct = { type = "<activity>", n = N } }            N different values (case/space-insensitive)
+#   { has      = { type = "<activity>", value = "<v>" } }    at least one entry (value optional)
+#   { all_of   = [ <rule>, ... ] }   { one_of = [ <rule>, ... ] }
+# A stage without `rule` is "still being defined"; no later stage may have a rule.
+# Activity type ids are permanent: retire them (retired = true), never delete or reuse.
+
+giving_visible_to_cgl = false   # open question in design 004: default is member-only
+
+[cycle]
+start = "2026-01-01"
+end = "2026-12-31"
+
+# ---------------------------------------------------------------- areas
+
+[[areas]]
+id = "word"
+name = "Growing in Word"
+display = { kind = "stages" }
+
+[[areas.stages]]
+next_step = "Read 1 gospel and memorise 2 verses"
+rule = { all_of = [ { distinct = { type = "gospel", n = 1 } }, { distinct = { type = "verse", n = 2 } } ] }
+
+[[areas.stages]]
+next_step = "Read all 4 gospels and memorise 4 verses"
+rule = { all_of = [ { distinct = { type = "gospel", n = 4 } }, { distinct = { type = "verse", n = 4 } } ] }
+
+[[areas.stages]]
+next_step = "Read 2 more books of the Bible and memorise 6 verses"
+rule = { all_of = [ { distinct = { type = "gospel", n = 4 } }, { distinct = { type = "book", n = 2 } }, { distinct = { type = "verse", n = 6 } } ] }
+
+[[areas.stages]]
+next_step = "Read 3 books of the Bible and memorise 8 verses"
+rule = { all_of = [ { distinct = { type = "gospel", n = 4 } }, { distinct = { type = "book", n = 3 } }, { distinct = { type = "verse", n = 8 } } ] }
+
+[[areas]]
+id = "membership"
+name = "Membership"
+note = "How this area is staged is still being decided (domain Q3)."
+display = { kind = "yes_no", activity_type = "baptised", yes = "Baptised", no = "Not yet baptised" }
+
+[[areas]]
+id = "giving"
+name = "Giving"
+display = { kind = "months", activity_type = "gave" }
+
+[[areas]]
+id = "serving"
+name = "Serving"
+note = "Stages 3–4 are still being defined (domain Q4)."
+display = { kind = "stages" }
+
+[[areas.stages]]
+next_step = "Serve in your CG and your Zone"
+rule = { all_of = [ { has = { type = "served", value = "CG" } }, { has = { type = "served", value = "Zone" } } ] }
+
+[[areas.stages]]
+next_step = "Serve in your Zone and at Sunday Service"
+rule = { all_of = [ { has = { type = "served", value = "Zone" } }, { has = { type = "served", value = "Sunday Service" } } ] }
+
+[[areas.stages]]
+next_step = "Stage 3 is still being defined"
+
+[[areas.stages]]
+next_step = "Stage 4 is still being defined"
+
+[[areas]]
+id = "mentoring"
+name = "Mentoring"
+display = { kind = "stages" }
+
+[[areas.stages]]
+next_step = "Complete Begin 1"
+rule = { has = { type = "begin", value = "Begin 1" } }
+
+[[areas.stages]]
+next_step = "Complete one more Begin module"
+rule = { all_of = [ { has = { type = "begin", value = "Begin 1" } }, { distinct = { type = "begin", n = 2 } } ] }
+
+[[areas.stages]]
+next_step = "Complete another Begin module"
+rule = { all_of = [ { has = { type = "begin", value = "Begin 1" } }, { distinct = { type = "begin", n = 3 } } ] }
+
+[[areas.stages]]
+next_step = "Teach any of the Begin series"
+rule = { count = { type = "begin_taught", n = 1 } }
+
+[[areas]]
+id = "prayer"
+name = "Prayer"
+note = "Your Prayer stage will show once pro-rated tracking is ready, so joining partway through the year is fair."
+display = { kind = "count", activity_type = "pnp", label = "PnP attended this cycle" }
+
+[[areas]]
+id = "equipping"
+name = "Equipping"
+note = "Stage 3 (finishing a whole module) is still being defined."
+display = { kind = "stages" }
+
+[[areas.stages]]
+next_step = "Attend 1 Equipping lesson"
+rule = { count = { type = "lesson", n = 1 } }
+
+[[areas.stages]]
+next_step = "Attend 3 Equipping lessons"
+rule = { count = { type = "lesson", n = 3 } }
+
+[[areas.stages]]
+next_step = "Stage 3 is still being defined"
+
+[[areas.stages]]
+next_step = "Stage 4 is still being defined"
+
+[[areas]]
+id = "missions"
+name = "Missions"
+note = "Stages 1–2 are still being clarified (domain Q6)."
+display = { kind = "stages" }
+
+[[areas.stages]]
+next_step = "Attend Beyond Conference"
+rule = { has = { type = "beyond" } }
+
+[[areas.stages]]
+next_step = "Attend Beyond Conference"
+rule = { has = { type = "beyond" } }
+
+[[areas.stages]]
+next_step = "Go on a missions trip"
+rule = { count = { type = "trip", n = 1 } }
+
+[[areas.stages]]
+next_step = "Go on a second missions trip"
+rule = { count = { type = "trip", n = 2 } }
+
+[[areas]]
+id = "goodworks"
+name = "Good Works"
+display = { kind = "stages" }
+
+[[areas.stages]]
+next_step = "Volunteer at a Good Works event"
+rule = { count = { type = "gw_event", n = 1 } }
+
+[[areas.stages]]
+next_step = "Volunteer at a second Good Works event"
+rule = { count = { type = "gw_event", n = 2 } }
+
+[[areas.stages]]
+next_step = "Volunteer for a BC project, or at another event"
+rule = { one_of = [ { count = { type = "gw_event", n = 2 } }, { count = { type = "bc_project", n = 1 } } ] }
+
+[[areas.stages]]
+next_step = "Volunteer at a third event, or for a BC project"
+rule = { one_of = [ { count = { type = "gw_event", n = 3 } }, { count = { type = "bc_project", n = 1 } } ] }
+
+[[areas]]
+id = "evangelism"
+name = "Evangelism"
+note = "Stage 4 is still being defined."
+display = { kind = "stages" }
+
+[[areas.stages]]
+next_step = "Invite a friend"
+rule = { count = { type = "invite", n = 1 } }
+
+[[areas.stages]]
+next_step = "Invite another friend"
+rule = { count = { type = "invite", n = 2 } }
+
+[[areas.stages]]
+next_step = "Invite a third friend"
+rule = { count = { type = "invite", n = 3 } }
+
+[[areas.stages]]
+next_step = "Stage 4 is still being defined"
+
+# ---------------------------------------------------------------- activity types
+
+[[activity_types]]
+id = "gospel"
+area = "word"
+label = "Read a gospel"
+progress_label = "gospels"
+needs_confirming = true
+field = { kind = "pick", options = ["Matthew", "Mark", "Luke", "John"] }
+
+[[activity_types]]
+id = "verse"
+area = "word"
+label = "Memorised a verse"
+progress_label = "verses"
+needs_confirming = true
+hint = "You'll recite it to your CGL, usually at CG."
+field = { kind = "text", placeholder = "e.g. Romans 12:1" }
+
+[[activity_types]]
+id = "book"
+area = "word"
+label = "Read a book of the Bible"
+progress_label = "other books"
+field = { kind = "text", placeholder = "e.g. Acts" }
+
+[[activity_types]]
+id = "baptised"
+area = "membership"
+label = "Baptised"
+
+[[activity_types]]
+id = "gave"
+area = "giving"
+label = "I gave this month"
+field = { kind = "month" }
+
+[[activity_types]]
+id = "served"
+area = "serving"
+label = "Served"
+progress_label = "Served in"
+field = { kind = "pick", options = ["CG", "Zone", "Sunday Service"] }
+
+[[activity_types]]
+id = "begin"
+area = "mentoring"
+label = "Completed a Begin module"
+progress_label = "Begin modules completed"
+field = { kind = "pick", options = ["Begin 1", "Begin 2", "Begin 3", "Begin 4"] }
+
+[[activity_types]]
+id = "begin_taught"
+area = "mentoring"
+label = "Taught a Begin class"
+progress_label = "Begin classes taught"
+field = { kind = "pick", options = ["Begin 1", "Begin 2", "Begin 3", "Begin 4"] }
+
+[[activity_types]]
+id = "pnp"
+area = "prayer"
+label = "Attended PnP"
+hint = "PnP: the church's prayer meeting."
+
+[[activity_types]]
+id = "lesson"
+area = "equipping"
+label = "Attended an Equipping lesson"
+progress_label = "lessons attended"
+field = { kind = "text", placeholder = "e.g. Foundations" }
+
+[[activity_types]]
+id = "beyond"
+area = "missions"
+label = "Attended Beyond Conference"
+
+[[activity_types]]
+id = "trip"
+area = "missions"
+label = "Went on a missions trip"
+progress_label = "missions trips"
+field = { kind = "text", placeholder = "e.g. Cambodia" }
+
+[[activity_types]]
+id = "gw_event"
+area = "goodworks"
+label = "Volunteered at a Good Works event"
+progress_label = "Good Works events"
+
+[[activity_types]]
+id = "bc_project"
+area = "goodworks"
+label = "Volunteered for a BC project"
+progress_label = "BC projects"
+
+[[activity_types]]
+id = "invite"
+area = "evangelism"
+label = "Invited a friend"
+progress_label = "friends invited"

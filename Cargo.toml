@@ -1,0 +1,11 @@
+[workspace]
+resolver = "2"
+members = ["crates/journey-core"]
+
+[workspace.package]
+edition = "2024"
+publish = false
+
+[profile.release]
+opt-level = "z"
+lto = true
