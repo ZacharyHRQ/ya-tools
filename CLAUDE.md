@@ -1,0 +1,72 @@
+# Discipleship Journey Tracker
+
+A discipleship tool for Young Adults (YA) that lays the foundation for them to
+graduate to BA. Members track growth across 9 categories tied to the Brighton
+Journey; Cell Group Leaders (CGLs) verify milestones and see group insights.
+
+**This app is a tool for discipleship, not a competition or a measure of faith.**
+Every feature, label, and chart must respect that (see `pastoral-tone` skill).
+
+## Anchor docs (read first)
+
+- `docs/product-brief.md` – purpose, roles, principles, scope. Standing truth.
+- `docs/domain/brighton-journey.md` – categories, stages, verification,
+  pro-rating, scoring. Business-logic source of truth.
+
+Intents, specs, and code must not contradict these. If they need to, the anchor
+doc changes first, with owner sign-off.
+
+## How we work (AI-native SDLC)
+
+Plan and Design use the **Elephant-Goldfish Model** (EGM plugin, `/egm:*`).
+Project context for the Elephant: `.claude/skills/discipleship_elephant`.
+
+Every change flows through a committed artifact chain:
+
+1. **Intent** – `/egm-brainstorm` (or the `intent-template` skill) → `concepts_brief.md`
+   → saved as `work/NNN-slug/intent.md`. Accepted by product owner.
+2. **Spec** – `/egm-draft` → `docs/designs/NNN-slug.md`, registered in
+   `docs/designs/SITEMAP.md`. Then `/egm-review` (goldfish swarm) and `/egm-resolve`.
+   Go/no-go by a human.
+3. **Plan** – plan mode → `work/NNN-slug/plan.md`: files, order of work, tests.
+   Approved before coding. If implementation departs from the plan, update
+   `plan.md` in the same commit.
+4. **Code + tests** – verified by the `verifier` subagent; evidence pasted into the PR.
+5. **PR** – reviewed against `REVIEW.md`. Claude never merges to `main`.
+6. **Maintain** – `/egm-drift-report` weekly; each divergence becomes a fix
+   (doc or code — a human decides) or a new intent.
+
+Do not start a later stage until the previous artifact is accepted.
+Index and gates: `work/README.md`.
+
+## Stack
+
+TBD – decided in `work/001-auth-and-roles/spec.md`. Fill in commands here once chosen:
+
+- Install: `TBD`
+- Dev server: `TBD`
+- Test: `TBD`
+- Lint / typecheck: `TBD`
+
+## Glossary
+
+- **YA / BA** – Young Adults / (next stage) BA. The app prepares YA to graduate to BA.
+- **CG** – Cell Group. **CGL** – Cell Group Leader.
+- **Member / Mobs** – end users; can view and edit only their own profile and progress.
+- **Category** – one of the 9 discipleship areas, each grounded by a bible verse.
+- **Stage** – progression level within a category (the ministry sources call it "tier"; renamed 2026-10-27, pending owner sign-off).
+- **Verifiable milestone** – item (e.g. gospel read, verse memorised) that counts only after CGL approval.
+- **Pro-rated** – giving and prayer targets scaled from the member's join date to cycle end.
+- **Cycle** – tracking period; current cycle ends before Jan 2027.
+
+## Architectural rules
+
+- Store an **append-only activity + verification log**. Derive points, stages, %,
+  charts, and insights from it. Never store a mutable "current score" as truth.
+- Authorization is enforced server-side on every query, not just hidden in the UI.
+- Categories, stages, verses, and cycle dates are **data**, not hard-coded.
+- Every write records `entered_by` (member or CGL acting on their behalf).
+
+## Recurring mistakes
+
+<!-- Add a line here whenever Claude makes the same mistake twice. -->

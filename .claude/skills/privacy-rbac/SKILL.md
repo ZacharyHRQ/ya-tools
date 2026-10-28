@@ -1,0 +1,25 @@
+---
+name: privacy-rbac
+description: Use when designing or implementing authentication, data access, API endpoints, queries, exports, or anything that reads member data. Defines who may see and edit what.
+---
+
+# Privacy & role-based access
+
+## Roles
+
+| Role | Read | Write |
+|---|---|---|
+| Member / Mobs | Own profile and progress | Own profile and activity log |
+| CGL | All members assigned to their CG; aggregated CG stats | Verify milestones; log or edit progress on behalf of assigned members |
+| Admin (TBD — see intent 001) | Configuration, CG assignment | Categories, stages, cycles, accounts |
+
+## Rules
+
+- Enforce access server-side in the data layer. UI hiding is not authorization.
+- Every endpoint that returns member data needs a test proving a different
+  member, and a CGL of another CG, are denied.
+- Writes made by a CGL on a member's behalf record `entered_by`.
+- Simple username + password auth: hash with a modern algorithm (argon2/bcrypt),
+  rate-limit login, never log passwords or session tokens.
+- Collect only what's needed: name, CG, progress. No sensitive extras without
+  policy owner sign-off.
