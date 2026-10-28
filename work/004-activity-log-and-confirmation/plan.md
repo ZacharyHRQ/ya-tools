@@ -68,6 +68,39 @@ custom domain, so the address doesn't show the developer's name.
 **Done when:** `tests/smoke.sh` passes CUJs 1–7, and CUJ 8 has been checked by
 hand on phones.
 
+## Departures from the spec (recorded 2026-10-28, slice 2)
+
+*   **`journey-core` API**: `Display::YesNo` for Membership (Q3);
+    `AreaView::Later` dropped; `AreaView::Stages` has `progress` and
+    `being_defined`; `Area.order` dropped (array order is used); `verse` is
+    optional; stages are `Vec<Stage { next_step, rule: Option<Rule> }>` (4
+    required); `Rule::Has.value` is optional; `ActivityType.progress_label`
+    added; `Scope { leads }`; `can()` takes the catalogue (for the Giving flag);
+    `confirm_all_candidates()` added.
+*   **`can()` needs `Role::Cgl` *and* a current lead** for CGL powers.
+*   **"Let's chat" can be noted again** (`LetsChat + chat_requested → LetsChat`),
+    so the CGL can update the note.
+*   **Only `source = member` entries wait for confirmation.** Slice 4 must
+    record every entry a CGL makes, including their own, as `source = cgl`.
+*   **Evangelism stage 3** counts only "invited 3 friends". The "or 1 invitee
+    signed up as CG member" half is deferred with stage 4 (records about other
+    people, open decision 8).
+*   **Catalogue validation** also rejects: cycle end before start, empty
+    `all_of`/`one_of`, unknown `has` values for pick-lists, retired types in
+    rules.
+*   **`rustfmt.toml`** sets `max_width = 120`.
+
+## Open from slice 2
+
+*   **Lifetime milestones vs the cycle.** Every area counts only activities
+    dated inside the cycle. Someone baptised in 2019 would show "Not yet
+    baptised", and Begin modules and gospels read before 2026 wouldn't count.
+    Domain §6 (carry-over) is TBD. Needs a decision before slice 4.
+*   **The protected test file** (`tests/worked_examples.rs`) fails `cargo fmt
+    --check` (26 hunks) and one clippy lint (`single_element_loop`, line 244).
+    These are formatting-only fixes, so a human must unprotect it, run
+    `cargo fmt`, fix the loop, then protect it again.
+
 ## Not in this plan
 
 Login (intent 001), the Canva import, dashboards, Prayer's stage, and the

@@ -11,7 +11,9 @@ mod journey;
 
 pub use access::{Action, Actor, Role, Scope, can};
 pub use catalogue::{ActivityType, Area, Catalogue, CatalogueError, Cycle, Display, Field, Rule, Stage};
-pub use events::{Event, EventKind, Item, ItemState, Note, NotAllowed, Source, next_state, replay};
+pub use events::{
+    Event, EventKind, Item, ItemState, NotAllowed, Note, Source, confirm_all_candidates, next_state, replay,
+};
 pub use journey::{AreaView, YearMonth, area_view, giving_months, last_updated};
 
 /// The seed catalogue shipped with the app (`catalogue/catalogue.toml`).

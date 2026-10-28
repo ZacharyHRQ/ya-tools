@@ -70,7 +70,11 @@ pub enum Display {
     /// The months given in the cycle (Giving).
     Months { activity_type: String },
     /// Whether one activity has been logged (e.g. baptised).
-    YesNo { activity_type: String, yes: String, no: String },
+    YesNo {
+        activity_type: String,
+        yes: String,
+        no: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -92,7 +96,9 @@ pub struct Area {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Field {
-    Pick { options: Vec<String> },
+    Pick {
+        options: Vec<String>,
+    },
     Text {
         #[serde(default)]
         placeholder: Option<String>,
@@ -133,12 +139,42 @@ pub enum CatalogueError {
     Toml(String),
     BadDate(String),
     DuplicateId(String),
-    UnknownArea { activity_type: String, area: String },
-    UnknownType { area: String, activity_type: String },
-    WrongStageCount { area: String, found: usize },
-    StagesNotAllowed { area: String },
-    RuleAfterUndefinedStage { area: String, stage: usize },
-    NeedsMonthField { area: String, activity_type: String },
+    UnknownArea {
+        activity_type: String,
+        area: String,
+    },
+    UnknownType {
+        area: String,
+        activity_type: String,
+    },
+    WrongStageCount {
+        area: String,
+        found: usize,
+    },
+    StagesNotAllowed {
+        area: String,
+    },
+    RuleAfterUndefinedStage {
+        area: String,
+        stage: usize,
+    },
+    NeedsMonthField {
+        area: String,
+        activity_type: String,
+    },
+    CycleEndsBeforeStart,
+    EmptyGroup {
+        area: String,
+    },
+    RetiredType {
+        area: String,
+        activity_type: String,
+    },
+    UnknownValue {
+        area: String,
+        activity_type: String,
+        value: String,
+    },
 }
 
 impl fmt::Display for CatalogueError {
@@ -158,10 +194,31 @@ impl fmt::Display for CatalogueError {
             }
             Self::StagesNotAllowed { area } => write!(f, "area {area:?} is not staged but lists stages"),
             Self::RuleAfterUndefinedStage { area, stage } => {
-                write!(f, "area {area:?} stage {stage} has a rule after a stage that is still being defined")
+                write!(
+                    f,
+                    "area {area:?} stage {stage} has a rule after a stage that is still being defined"
+                )
             }
             Self::NeedsMonthField { area, activity_type } => {
                 write!(f, "area {area:?} shows months but {activity_type:?} has no month field")
+            }
+            Self::CycleEndsBeforeStart => write!(f, "cycle ends before it starts"),
+            Self::EmptyGroup { area } => write!(f, "area {area:?} has an empty all_of / one_of"),
+            Self::RetiredType { area, activity_type } => {
+                write!(
+                    f,
+                    "area {area:?} uses retired activity type {activity_type:?} in a rule"
+                )
+            }
+            Self::UnknownValue {
+                area,
+                activity_type,
+                value,
+            } => {
+                write!(
+                    f,
+                    "area {area:?} expects {activity_type:?} value {value:?}, which isn't one of its options"
+                )
             }
         }
     }
@@ -190,8 +247,18 @@ struct RawCycle {
 impl Catalogue {
     /// Parses and validates a catalogue. An invalid catalogue is an error, never a partial result.
     pub fn parse(text: &str) -> Result<Catalogue, CatalogueError> {
-        let _ = (text, HashSet::<&str>::new(), format_description!("[year]-[month]-[day]"));
-        todo!()
+        let raw: RawCatalogue = toml::from_str(text).map_err(|e| CatalogueError::Toml(e.to_string()))?;
+        let catalogue = Catalogue {
+            cycle: Cycle {
+                start: parse_date(&raw.cycle.start)?,
+                end: parse_date(&raw.cycle.end)?,
+            },
+            areas: raw.areas,
+            activity_types: raw.activity_types,
+            giving_visible_to_cgl: raw.giving_visible_to_cgl,
+        };
+        catalogue.validate()?;
+        Ok(catalogue)
     }
 
     pub fn area(&self, id: &str) -> Option<&Area> {
@@ -201,4 +268,159 @@ impl Catalogue {
     pub fn activity_type(&self, id: &str) -> Option<&ActivityType> {
         self.activity_types.iter().find(|t| t.id == id)
     }
+
+    /// The area an activity type belongs to.
+    pub fn area_of(&self, activity_type: &str) -> Option<&str> {
+        self.activity_type(activity_type).map(|t| t.area.as_str())
+    }
+
+    fn validate(&self) -> Result<(), CatalogueError> {
+        if self.cycle.start > self.cycle.end {
+            return Err(CatalogueError::CycleEndsBeforeStart);
+        }
+        let mut seen = HashSet::new();
+        for id in self
+            .areas
+            .iter()
+            .map(|a| &a.id)
+            .chain(self.activity_types.iter().map(|t| &t.id))
+        {
+            if !seen.insert(id.as_str()) {
+                return Err(CatalogueError::DuplicateId(id.clone()));
+            }
+        }
+        for t in &self.activity_types {
+            if self.area(&t.area).is_none() {
+                return Err(CatalogueError::UnknownArea {
+                    activity_type: t.id.clone(),
+                    area: t.area.clone(),
+                });
+            }
+        }
+        for area in &self.areas {
+            self.validate_area(area)?;
+        }
+        Ok(())
+    }
+
+    fn validate_area(&self, area: &Area) -> Result<(), CatalogueError> {
+        let known = |activity_type: &str| {
+            self.activity_type(activity_type)
+                .ok_or_else(|| CatalogueError::UnknownType {
+                    area: area.id.clone(),
+                    activity_type: activity_type.to_string(),
+                })
+        };
+        match &area.display {
+            Display::Stages => {
+                if area.stages.len() != STAGES {
+                    return Err(CatalogueError::WrongStageCount {
+                        area: area.id.clone(),
+                        found: area.stages.len(),
+                    });
+                }
+                let mut undefined_seen = false;
+                for (i, stage) in area.stages.iter().enumerate() {
+                    match &stage.rule {
+                        None => undefined_seen = true,
+                        Some(_) if undefined_seen => {
+                            return Err(CatalogueError::RuleAfterUndefinedStage {
+                                area: area.id.clone(),
+                                stage: i + 1,
+                            });
+                        }
+                        Some(rule) => {
+                            for activity_type in rule.activity_types() {
+                                if known(activity_type)?.retired {
+                                    return Err(CatalogueError::RetiredType {
+                                        area: area.id.clone(),
+                                        activity_type: activity_type.to_string(),
+                                    });
+                                }
+                            }
+                            self.check_rule(area, rule)?;
+                        }
+                    }
+                }
+            }
+            Display::Count { activity_type, .. }
+            | Display::Months { activity_type }
+            | Display::YesNo { activity_type, .. } => {
+                if !area.stages.is_empty() {
+                    return Err(CatalogueError::StagesNotAllowed { area: area.id.clone() });
+                }
+                let t = known(activity_type)?;
+                if matches!(area.display, Display::Months { .. }) && t.field != Some(Field::Month) {
+                    return Err(CatalogueError::NeedsMonthField {
+                        area: area.id.clone(),
+                        activity_type: activity_type.clone(),
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Nested checks a rule needs beyond "its types exist".
+    fn check_rule(&self, area: &Area, rule: &Rule) -> Result<(), CatalogueError> {
+        let mut problem = None;
+        rule.visit(&mut |r| {
+            if problem.is_some() {
+                return;
+            }
+            match r {
+                Rule::AllOf(rules) | Rule::OneOf(rules) if rules.is_empty() => {
+                    problem = Some(CatalogueError::EmptyGroup { area: area.id.clone() });
+                }
+                Rule::Has {
+                    activity_type,
+                    value: Some(value),
+                } => {
+                    let options = self.activity_type(activity_type).and_then(|t| match &t.field {
+                        Some(Field::Pick { options }) => Some(options),
+                        _ => None,
+                    });
+                    if options.is_some_and(|o| !o.contains(value)) {
+                        problem = Some(CatalogueError::UnknownValue {
+                            area: area.id.clone(),
+                            activity_type: activity_type.clone(),
+                            value: value.clone(),
+                        });
+                    }
+                }
+                _ => {}
+            }
+        });
+        problem.map_or(Ok(()), Err)
+    }
+}
+
+impl Rule {
+    /// Every activity type this rule refers to, in order of first appearance.
+    pub fn activity_types(&self) -> Vec<&str> {
+        let mut out: Vec<&str> = Vec::new();
+        self.visit(&mut |r| {
+            if let Rule::Count { activity_type, .. }
+            | Rule::Distinct { activity_type, .. }
+            | Rule::Has { activity_type, .. } = r
+                && !out.contains(&activity_type.as_str())
+            {
+                out.push(activity_type);
+            }
+        });
+        out
+    }
+
+    /// Calls `f` on this rule and every rule nested inside it, depth-first.
+    pub fn visit<'a>(&'a self, f: &mut dyn FnMut(&'a Rule)) {
+        f(self);
+        if let Rule::AllOf(rules) | Rule::OneOf(rules) = self {
+            rules.iter().for_each(|r| r.visit(f));
+        }
+    }
+}
+
+fn parse_date(text: &str) -> Result<Date, CatalogueError> {
+    Date::parse(text, format_description!("[year]-[month]-[day]"))
+        .map_err(|_| CatalogueError::BadDate(text.to_string()))
 }

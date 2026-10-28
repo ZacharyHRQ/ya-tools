@@ -162,7 +162,7 @@ rule = { one_of = [ { count = { type = "gw_event", n = 3 } }, { count = { type =
 [[areas]]
 id = "evangelism"
 name = "Evangelism"
-note = "Stage 4 is still being defined."
+note = "Stage 3 counts invitations only for now; \"invitee signed up\" and stage 4 wait on how to record other people."
 display = { kind = "stages" }
 
 [[areas.stages]]
