@@ -19,9 +19,9 @@ code + tests → PR
 | 001 | Auth & roles — members and CGLs log in; privacy enforced | intent: draft | — |
 | 002 | Encode the Brighton Journey as data + scoring module | intent: draft (domain doc populated; blocked on Q1–Q9) | domain doc |
 | 003 | Profile & disclaimer gate | not started | 001 |
-| 004 | Activity log + CGL confirmation queue (merged with 005) | intent: draft | 001, 002 |
+| 004 | Activity log, Giving + CGL confirmation queue (merged with 005) | spec: accepted → plan | 001 (stubbed), 002 |
 | 005 | *(merged into 004)* | — | — |
-| 006 | Pro-rated tracking for giving & prayer | intent: draft | 002 |
+| 006 | Pro-rated tracking for prayer (Giving removed by design 004) | intent: draft | 002 |
 | 007 | Member dashboard + cumulative chart | not started | 004, 005, 006 |
 | 008 | CGL group dashboard + averages | not started | 007 |
 | 009 | Per-member radar + insights | not started | 007 |

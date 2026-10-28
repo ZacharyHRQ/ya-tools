@@ -1,6 +1,6 @@
 # 004 – Activity log + CGL confirmation queue
 
-**Status:** draft (merges former intents 004 and 005)
+**Status:** accepted 2026-10-28 by the developer as product owner (merges former intents 004 and 005)
 **Originator:** developer · **Product owner:** TBD · **Date:** 2026-10-27
 **Brainstorm:** EGM `/egm:egm-brainstorm`, Goldfish review 2026-10-27. Full
 analysis in the working file `concepts_brief.md` (not committed).
@@ -45,6 +45,12 @@ and easier updating, without making members feel like data points.
   a plain date: no markers, no "inactive" label.
 - CGLs get a nudge when an item has been pending too long. Members are never
   flagged as "behind".
+- **Giving** *(added 2026-10-28 in design 004)*: members log "I gave this
+  month". No amounts, no percentages, no stage, and no CGL confirmation. The
+  Giving card shows the months given in the cycle.
+- **CG time is the main trigger:** members log together in the Works segment of
+  the CG meeting, and the CGL confirms in person. No streaks, daily reminders
+  or push notifications.
 
 ## Affected users
 
@@ -71,7 +77,8 @@ scoring function, member log view, CGL queue and member list, authorization.
 
 ## Out of scope
 
-- Giving, and Prayer's stage calculation (intent 006). PnP attendance is still logged here.
+- Prayer's stage calculation (intent 006). PnP attendance is still logged here.
+- Any amount, percentage or stage for Giving.
 - Importing Canva history / backdating to Jan 2026 (later; `source = import` reserved).
 - Dashboards, charts, points, insights, and stage counts per category (007–009).
 - The "mobs" role, group or meeting. Admin UI (config is seed data).

@@ -10,7 +10,7 @@ description: Use when designing or implementing authentication, data access, API
 | Role | Read | Write |
 |---|---|---|
 | Member / Mobs | Own profile and progress | Own profile and activity log |
-| CGL | All members assigned to their CG; aggregated CG stats | Verify milestones; log or edit progress on behalf of assigned members |
+| CGL | All members assigned to their CG (Giving only if `giving_visible_to_cgl`, default off) | Verify milestones; log or edit progress on behalf of assigned members |
 | Admin (TBD — see intent 001) | Configuration, CG assignment | Categories, stages, cycles, accounts |
 
 ## Rules
@@ -22,4 +22,6 @@ description: Use when designing or implementing authentication, data access, API
 - Simple username + password auth: hash with a modern algorithm (argon2/bcrypt),
   rate-limit login, never log passwords or session tokens.
 - Collect only what's needed: name, CG, progress. No sensitive extras without
-  policy owner sign-off.
+  policy owner sign-off. Giving is "gave this month" only: never amounts.
+- No views above the CGL (zone, church) and no cross-CG data, now or on request.
+- Requests for data outside the caller's scope return 404, not 403.

@@ -1,7 +1,7 @@
 # 004 – Activity Log, Giving & CGL Confirmation
 
 *   **Author:** developer (via EGM draft)
-*   **Status:** Draft (for `/egm-review`)
+*   **Status:** Accepted by the developer as product owner, 2026-10-28 (Goldfish review skipped; can be run later)
 *   **Date:** 2026-10-28
 *   **Intent:** [`work/004-activity-log-and-confirmation/intent.md`](../../work/004-activity-log-and-confirmation/intent.md)
 *   **Brainstorm:** `concepts_brief.md` (decisions 1–24, Goldfish review 2026-10-27)

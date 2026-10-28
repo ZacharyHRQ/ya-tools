@@ -37,18 +37,26 @@ Authentication: simple username and password.
    (defined in `docs/domain/brighton-journey.md`).
    - **CGL verification** for verifiable milestones (e.g. reading gospels,
      memorised verses) before they count as complete.
-   - **Pro-rated tracking** for giving and prayer, from the member's join date
-     to cycle end.
+   - **Pro-rated tracking** for prayer, from the member's join date to cycle
+     end.
+   - **Giving** is logged as the months a member gave: no amounts, no
+     percentages, no stage *(proposed 2026-10-28, pending owner sign-off)*.
 3. **Home dashboard** — the 9 areas, each grounded by a bible verse, and a
    **cumulative progress chart** of points over time (not just a checklist).
-4. **CGL analytics & group insights**
-   - Per-member breakdown.
-   - Radar chart of the 9 categories as percentages.
-   - Automated insights: 2 strengths (highest stages), 2 areas to improve (lowest stages).
-   - Group-level averages per category.
+4. **CGL analytics & group insights** *(reworded 2026-10-28, pending owner sign-off)*
+   - Member list sorted by name with each member's "last updated" date, and a
+     per-member view of their journey.
+   - Radar chart of one member's categories as percentages, with no group overlay.
+   - Per-member insights: 2 strengths (highest stages), 2 **areas to grow**
+     (lowest stages). These compare a person's own areas, never people.
+   - **No group averages, rankings or "below average" markers**, and no views
+     above the CGL.
 
 ## Guiding principles
 
+0. **Everyone's faith is individual.** The app helps each person grow and never
+   compares them with anyone else. Test for every screen: it must make sense if
+   the CGL turned their phone round and showed it to the member next to them.
 1. **Discipleship, not competition.** No leaderboards or member-to-member comparison.
 2. **Privacy is trust.** A member's data is visible only to them and their CGL.
 3. **Encourage, don't judge.** Late joiners are pro-rated; language is about growth.

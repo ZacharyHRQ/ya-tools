@@ -1,7 +1,12 @@
-# 006 – Pro-rated tracking for giving & prayer
+# 006 – Pro-rated tracking for prayer
 
 **Status:** draft
 **Originator:** TBD · **Product owner:** TBD · **Date:** 2026-10-26
+
+> **Narrowed 2026-10-28:** Giving was removed from this intent by design 004.
+> Giving is logged as months given, with no stage or target, so there is
+> nothing to pro-rate. Read "giving and prayer" below as "prayer". Question 4
+> about giving amounts is closed.
 
 ## Problem
 

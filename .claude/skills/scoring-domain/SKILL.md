@@ -13,7 +13,12 @@ guess — ask, or leave the TBD in place and list it as an open question.
 
 - Derive points, stages, %, charts, and insights from the append-only
   activity + verification log. Never store a mutable score as truth.
-- Pending or rejected verifiable milestones count for nothing.
+- Pending, withdrawn or voided items count for nothing. There is no
+  "rejected" state (domain §3).
+- Giving has no stage, target or amount: only the months a member gave. It is
+  never confirmed and never pro-rated.
+- Prayer is shown as a count of PnP until pro-rating (intent 006) is decided.
+- Never compare members: no group averages, rankings or "below average".
 - Categories, stages, verses, targets, and cycle dates are seed data generated
   from the domain doc — not constants in code.
 - Scoring logic lives in one pure, unit-tested module. The worked examples in

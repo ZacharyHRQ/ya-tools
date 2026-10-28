@@ -41,12 +41,14 @@ Index and gates: `work/README.md`.
 
 ## Stack
 
-TBD – decided in `work/001-auth-and-roles/spec.md`. Fill in commands here once chosen:
+Chosen in design 004 (`docs/designs/004-activity-log.md`), ahead of intent 001:
+Rust on Cloudflare Workers (`workers-rs`), D1 (SQLite), `askama` server-rendered
+HTML. Pure business rules live in `crates/journey-core` (no Worker deps).
 
-- Install: `TBD`
-- Dev server: `TBD`
-- Test: `TBD`
-- Lint / typecheck: `TBD`
+- Install: `rustup target add wasm32-unknown-unknown && cargo install worker-build`
+- Dev server: `npx wrangler dev --local --env dev`
+- Test: `cargo test -p journey-core && tests/smoke.sh`
+- Lint / typecheck: `cargo fmt --check && cargo clippy --all-targets -- -D warnings`
 
 ## Glossary
 
@@ -56,7 +58,7 @@ TBD – decided in `work/001-auth-and-roles/spec.md`. Fill in commands here once
 - **Category** – one of the 9 discipleship areas, each grounded by a bible verse.
 - **Stage** – progression level within a category (the ministry sources call it "tier"; renamed 2026-10-27, pending owner sign-off).
 - **Verifiable milestone** – item (e.g. gospel read, verse memorised) that counts only after CGL approval.
-- **Pro-rated** – giving and prayer targets scaled from the member's join date to cycle end.
+- **Pro-rated** – prayer targets scaled from the member's join date to cycle end. (Giving has no targets: it's logged as months given.)
 - **Cycle** – tracking period; current cycle ends before Jan 2027.
 
 ## Architectural rules
