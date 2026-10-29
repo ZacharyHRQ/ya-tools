@@ -104,6 +104,13 @@ hand on phones.
     "today" and displayed dates. Confirm or change it in `wrangler.toml`.
 *   **CGLs can't log Giving for a member** while `giving_visible_to_cgl` is
     off. The Giving pick and form return 404 for them.
+*   **Speed and feedback (2026-10-29, after first use):** every response has
+    `Server-Timing: app;dur=N`. Independent D1 reads run concurrently, and
+    people already loaded aren't fetched again: server time went from
+    ~200–450 ms to 40–120 ms. Pages now give instant feedback: a press
+    state, a top progress bar, "Saving…" on submit buttons, and Speculation
+    Rules prefetch on touch (excluding `/dev/*`). This is a small inline
+    script; every page still works without it.
 *   **The dev seed** is `seeds/dev.sql` (applied with `wrangler d1 execute`),
     not a migration, so it can never reach production.
 

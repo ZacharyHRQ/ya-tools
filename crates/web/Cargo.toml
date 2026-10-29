@@ -15,3 +15,4 @@ askama = "0.16"
 serde = { version = "1", features = ["derive"] }
 time = { version = "0.3", features = ["macros", "parsing", "formatting"] }
 uuid = { version = "1", features = ["v4", "js"] }
+futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }

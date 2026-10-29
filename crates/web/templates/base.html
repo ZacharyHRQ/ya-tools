@@ -51,14 +51,57 @@
   input, select, textarea { font:inherit; width:100%; padding:10px; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--ink); }
   details summary { cursor:pointer; color:var(--green); font-size:13px; }
   .foot { font-size:12px; color:var(--muted); text-align:center; margin-top:20px; }
+  /* Feedback: every tap shows something straight away. */
+  html { -webkit-tap-highlight-color: transparent; }
+  a, button, summary { touch-action: manipulation; }
+  .card, .pick a, .btn, .linkbtn { transition: transform .08s ease, background-color .08s ease, opacity .08s ease; }
+  .card:active, .pick a:active { transform: scale(.985); background:#f4f2ec; }
+  .btn:active { transform: scale(.97); opacity:.85; }
+  .btn[disabled], .linkbtn[disabled] { opacity:.6; cursor:progress; }
+  #busy { position:fixed; top:0; left:0; height:3px; width:0; background:var(--green); z-index:10; opacity:0; }
+  #busy.on { opacity:1; animation: busy 2.5s cubic-bezier(.1,.7,.2,1) forwards; }
+  @keyframes busy { from { width:0 } to { width:85% } }
+  @media (prefers-reduced-motion: reduce) { #busy.on { animation:none; width:85%; } .card, .pick a, .btn { transition:none; } }
+  @view-transition { navigation: auto; }
 </style>
+<script type="speculationrules">
+{"prefetch": [{"where": {"and": [{"href_matches": "/*"}, {"not": {"href_matches": "/dev/*"}}]}, "eagerness": "moderate"}]}
+</script>
 </head>
 <body>
+<div id="busy" aria-hidden="true"></div>
 <main class="app">
 {% if chrome.dev_picker %}<div class="dev"><span>Dev preview · signed in as {{ chrome.viewer_name }}</span><a href="/dev/as">switch person</a></div>{% endif %}
 {% if let Some(flash) = chrome.flash %}<div class="flash" role="status">{{ flash }}</div>{% endif %}
 {% block content %}{% endblock %}
 <p class="foot">A tool for discipleship, not a competition or a measure of faith. Only you and your CGL can see your journey.</p>
 </main>
+<script>
+  // Progressive enhancement: pages work without this; it only shows that a tap registered.
+  (() => {
+    const busy = document.getElementById("busy");
+    const start = () => busy.classList.add("on");
+    document.addEventListener("click", (e) => {
+      const a = e.target.closest("a[href]");
+      if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || a.target) return;
+      if (new URL(a.href, location.href).origin === location.origin) start();
+    });
+    document.addEventListener("submit", (e) => {
+      const button = e.submitter || e.target.querySelector("button");
+      if (button) {
+        if (button.disabled) { e.preventDefault(); return; }
+        // Disable after the browser has captured the form data.
+        setTimeout(() => { button.disabled = true; button.dataset.label = button.textContent; button.textContent = "Saving…"; });
+      }
+      start();
+    });
+    // Coming back with the Back button restores the page from cache: reset it.
+    addEventListener("pageshow", (e) => {
+      if (!e.persisted) return;
+      busy.classList.remove("on");
+      document.querySelectorAll("button[disabled][data-label]").forEach((b) => { b.disabled = false; b.textContent = b.dataset.label; });
+    });
+  })();
+</script>
 </body>
 </html>

@@ -31,13 +31,20 @@ fn catalogue() -> &'static Catalogue {
 
 #[event(fetch)]
 async fn fetch(req: Request, env: Env, _ctx: worker::Context) -> Result<Response> {
-    match route(req, &env).await {
-        Ok(response) => Ok(response),
+    let started = worker::Date::now().as_millis();
+    let mut response = match route(req, &env).await {
+        Ok(response) => response,
         Err(e) => {
             console_error!("request failed: {e}");
-            message(500, "Something went wrong", "Please try again in a moment.")
+            message(500, "Something went wrong", "Please try again in a moment.")?
         }
-    }
+    };
+    // Lets the browser's network panel (and tests) see how long the Worker itself took.
+    let took = worker::Date::now().as_millis().saturating_sub(started);
+    response
+        .headers_mut()
+        .set("Server-Timing", &format!("app;dur={took}"))?;
+    Ok(response)
 }
 
 async fn route(mut req: Request, env: &Env) -> Result<Response> {
@@ -124,9 +131,6 @@ impl App {
         let Some(id) = actor::chosen_person(req) else {
             return Ok(None);
         };
-        let Some(me) = store.person(&id).await? else {
-            return Ok(None);
-        };
         let offset_hours: i8 = env
             .var("CHURCH_UTC_OFFSET_HOURS")
             .map(|v| v.to_string())
@@ -137,11 +141,12 @@ impl App {
             .map_err(|e| worker::Error::RustError(e.to_string()))?;
         let offset = UtcOffset::from_hms(offset_hours, 0, 0).unwrap_or(UtcOffset::UTC);
         let today = now.to_offset(offset).date();
-        let led = if me.role() == Role::Cgl {
-            store.led_members(&me.id, today).await?
-        } else {
-            Vec::new()
+        // One round trip for both: members get an empty list back.
+        let (me, led) = futures::join!(store.person(&id), store.led_members(&id, today));
+        let Some(me) = me? else {
+            return Ok(None);
         };
+        let led = if me.role() == Role::Cgl { led? } else { Vec::new() };
         let actor = Actor {
             person_id: me.id.clone(),
             role: me.role(),
@@ -175,12 +180,13 @@ impl App {
         can(&self.actor, &self.scope, action, subject_id, item, self.cat)
     }
 
-    /// The person whose journey this is, if the viewer may see it.
-    async fn subject(&self, id: &str) -> Result<Option<Person>> {
+    /// The person whose journey this is, if the viewer may see it. Viewers only ever
+    /// see themselves or members they lead, both already loaded, so no query is needed.
+    fn subject(&self, id: &str) -> Option<Person> {
         if !self.can(Action::ViewJourney, id, None) {
-            return Ok(None);
+            return None;
         }
-        self.store.person(id).await
+        std::iter::once(&self.me).chain(&self.led).find(|p| p.id == id).cloned()
     }
 
     async fn home(&self, flash: Option<String>) -> Result<Response> {
@@ -192,12 +198,13 @@ impl App {
     }
 
     async fn journey(&self, subject_id: &str, flash: Option<String>) -> Result<Response> {
-        let Some(subject) = self.subject(subject_id).await? else {
+        let Some(subject) = self.subject(subject_id) else {
             return not_found();
         };
         let own = subject.id == self.me.id;
-        let items = replay(&self.store.events_for(&[&subject.id]).await?);
-        let cgl = self.store.cgl_of(&subject.id, self.today).await?;
+        let ids = [subject.id.as_str()];
+        let (events, cgl) = futures::join!(self.store.events_for(&ids), self.store.cgl_of(&subject.id, self.today));
+        let (items, cgl) = (replay(&events?), cgl?);
         let months = self.months_so_far();
         let mut cards = Vec::new();
         for area in &self.cat.areas {
@@ -297,26 +304,34 @@ impl App {
         let Some(area) = self.cat.area(area_id) else {
             return not_found();
         };
-        let Some(subject) = self.subject(subject_id).await? else {
+        let Some(subject) = self.subject(subject_id) else {
             return not_found();
         };
         if matches!(area.display, Display::Months { .. }) && !self.can(Action::ViewGiving, &subject.id, None) {
             return not_found();
         }
-        let names: HashMap<String, String> = self
-            .store
-            .people()
-            .await?
-            .into_iter()
+        let ids = [subject.id.as_str()];
+        let (events, cgl) = futures::join!(self.store.events_for(&ids), self.store.cgl_of(&subject.id, self.today));
+        let (events, cgl) = (events?, cgl?);
+        // Names of everyone who acted on these items: usually just the member, their CGL
+        // and the viewer. Only an unknown actor (e.g. a former CGL) needs a lookup.
+        let mut names: HashMap<String, String> = std::iter::once(&self.me)
+            .chain(&self.led)
+            .chain(&cgl)
             .map(|p| (p.id.clone(), p.first_name().to_string()))
             .collect();
+        if events.iter().any(|e| !names.contains_key(&e.actor_id)) {
+            names.extend(
+                self.store
+                    .people()
+                    .await?
+                    .into_iter()
+                    .map(|p| (p.id.clone(), p.first_name().to_string())),
+            );
+        }
         let name = |id: &str| names.get(id).cloned().unwrap_or_else(|| "someone".into());
-        let cgl_name = self
-            .store
-            .cgl_of(&subject.id, self.today)
-            .await?
-            .map_or("your CGL".into(), |c| c.first_name().to_string());
-        let mut items: Vec<Item> = replay(&self.store.events_for(&[&subject.id]).await?)
+        let cgl_name = cgl.map_or("your CGL".into(), |c| c.first_name().to_string());
+        let mut items: Vec<Item> = replay(&events)
             .into_iter()
             .filter(|i| self.cat.area_of(&i.activity_type) == Some(area.id.as_str()))
             .collect();
@@ -367,7 +382,7 @@ impl App {
     }
 
     async fn log_pick(&self, for_id: &str) -> Result<Response> {
-        let Some(subject) = self.subject(for_id).await? else {
+        let Some(subject) = self.subject(for_id) else {
             return not_found();
         };
         let own = subject.id == self.me.id;
@@ -406,7 +421,7 @@ impl App {
     }
 
     async fn log_form(&self, for_id: &str, type_id: &str) -> Result<Response> {
-        let Some(subject) = self.subject(for_id).await? else {
+        let Some(subject) = self.subject(for_id) else {
             return not_found();
         };
         let Some(t) = self.cat.activity_type(type_id).filter(|t| !t.retired) else {
@@ -468,7 +483,7 @@ impl App {
     }
 
     async fn log(&self, for_id: &str, type_id: &str, value: &str, date: &str, request_key: &str) -> Result<Response> {
-        let Some(subject) = self.subject(for_id).await? else {
+        let Some(subject) = self.subject(for_id) else {
             return not_found();
         };
         if !self.can(Action::Log, &subject.id, None) {
