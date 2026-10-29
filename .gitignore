@@ -20,3 +20,6 @@ design_draft.md
 
 # rust
 target/
+
+# worker build output
+crates/web/build/

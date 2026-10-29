@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/journey-core"]
+members = ["crates/journey-core", "crates/web"]
 
 [workspace.package]
 edition = "2024"

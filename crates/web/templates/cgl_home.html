@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Hi {{ first_name }}</h1>
+<p class="sub"><a href="/journey">My own journey</a></p>
+<h2>To confirm</h2>
+{% if groups.is_empty() %}
+<p class="muted">Nothing waiting. Items your members want to share with you will show here.</p>
+{% else %}
+<p class="muted">Confirming is best done together, at CG.</p>
+{% for g in groups %}
+<div class="card">
+  <div class="card-h"><h3>{{ g.name }}</h3>
+  {% if g.confirm_all > 1 %}<form class="inline" method="post" action="/members/{{ g.member_id }}/confirm-all"><button class="linkbtn">Confirm all {{ g.confirm_all }}</button></form>{% endif %}
+  </div>
+  {% for r in g.rows %}
+  <div class="row"><div style="flex:1">
+    <div class="what">{{ r.what }}</div>
+    <div class="meta">{{ r.when }}{% if let Some(w) = r.waited %} · <span style="color:var(--amber)">{{ w }}</span>{% endif %}</div>
+    {% if let Some(n) = r.chat_note %}<div class="note">You: “{{ n }}”</div>{% endif %}
+    <div class="btns">
+      <form class="inline" method="post" action="/items/{{ r.id }}/confirm"><input type="hidden" name="back" value="/"><button class="btn small">Confirm</button></form>
+      <details><summary>Let's chat</summary>
+        <form method="post" action="/items/{{ r.id }}/chat"><input type="hidden" name="back" value="/">
+          <textarea name="note" maxlength="200">Let's chat about this one at CG.</textarea>
+          <button class="btn small ghost">Save note</button></form>
+      </details>
+    </div>
+  </div></div>
+  {% endfor %}
+</div>
+{% endfor %}
+{% endif %}
+<h2>Members</h2>
+{% for m in members %}
+<a class="card" href="{{ m.href }}"><div class="card-h"><span>{{ m.name }}</span><span class="muted">›</span></div><div class="meta">{{ m.last_updated }}</div></a>
+{% endfor %}
+{% endblock %}

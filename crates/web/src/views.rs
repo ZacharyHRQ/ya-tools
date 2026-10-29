@@ -1,0 +1,257 @@
+//! Page models for the askama templates. Everything here is display-ready text.
+
+use askama::Template;
+use journey_core::{AreaView, Catalogue, Item, ItemState};
+use time::Date;
+
+/// Shared page chrome: dev picker bar, flash message, viewer.
+pub struct Chrome {
+    pub title: String,
+    pub viewer_name: String,
+    pub dev_picker: bool,
+    pub flash: Option<String>,
+}
+
+pub struct Card {
+    pub href: String,
+    pub name: String,
+    pub note: Option<String>,
+    /// Stage dots (filled = reached); empty for areas without stages.
+    pub dots: Vec<bool>,
+    pub headline: String,
+    pub detail: Option<String>,
+    pub next_step: Option<String>,
+    pub waiting: Option<String>,
+    /// Giving: (month label, given) for each month of the cycle so far.
+    pub months: Vec<(String, bool)>,
+}
+
+#[derive(Template)]
+#[template(path = "journey.html")]
+pub struct JourneyPage {
+    pub chrome: Chrome,
+    pub heading: String,
+    pub subtitle: String,
+    pub log_href: String,
+    pub back_href: Option<String>,
+    pub cards: Vec<Card>,
+}
+
+pub struct QueueRow {
+    pub id: String,
+    pub what: String,
+    pub when: String,
+    pub waited: Option<String>,
+    pub chat_note: Option<String>,
+}
+
+pub struct QueueGroup {
+    pub member_id: String,
+    pub name: String,
+    pub confirm_all: usize,
+    pub rows: Vec<QueueRow>,
+}
+
+pub struct MemberRow {
+    pub href: String,
+    pub name: String,
+    pub last_updated: String,
+}
+
+#[derive(Template)]
+#[template(path = "cgl_home.html")]
+pub struct CglHomePage {
+    pub chrome: Chrome,
+    pub first_name: String,
+    pub groups: Vec<QueueGroup>,
+    pub members: Vec<MemberRow>,
+}
+
+pub struct EntryRow {
+    pub id: String,
+    pub what: String,
+    pub meta: String,
+    pub chip: String,
+    pub chip_class: &'static str,
+    pub note: Option<String>,
+    pub struck: bool,
+    pub can_withdraw: bool,
+    pub can_void: bool,
+}
+
+#[derive(Template)]
+#[template(path = "area.html")]
+pub struct AreaPage {
+    pub chrome: Chrome,
+    pub title: String,
+    pub back_href: String,
+    pub here: String,
+    pub rows: Vec<EntryRow>,
+}
+
+pub struct PickGroup {
+    pub area: String,
+    pub types: Vec<(String, String)>,
+}
+
+#[derive(Template)]
+#[template(path = "log_pick.html")]
+pub struct LogPickPage {
+    pub chrome: Chrome,
+    pub heading: String,
+    pub back_href: String,
+    pub groups: Vec<PickGroup>,
+}
+
+#[derive(Template)]
+#[template(path = "log_form.html")]
+pub struct LogFormPage {
+    pub chrome: Chrome,
+    pub heading: String,
+    pub for_id: String,
+    pub type_id: String,
+    /// "pick", "text", "month" or "none".
+    pub field_kind: &'static str,
+    pub field_name: String,
+    pub options: Vec<String>,
+    pub placeholder: String,
+    pub this_month: String,
+    pub today: String,
+    pub min_date: String,
+    pub hint: String,
+    pub request_key: String,
+    pub back_href: String,
+}
+
+#[derive(Template)]
+#[template(path = "dev_pick.html")]
+pub struct DevPickPage {
+    pub chrome: Chrome,
+    pub people: Vec<(String, String, String)>,
+}
+
+#[derive(Template)]
+#[template(path = "message.html")]
+pub struct MessagePage {
+    pub chrome: Chrome,
+    pub heading: String,
+    pub body: String,
+}
+
+// ---------------------------------------------------------------- helpers
+
+const MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+pub fn fmt_date(d: Date) -> String {
+    format!("{} {} {}", d.day(), MONTHS[d.month() as usize - 1], d.year())
+}
+
+pub fn flash_text(code: &str) -> Option<String> {
+    Some(
+        match code {
+            "logged" => "Logged. It counts toward the journey.",
+            "logged-wait" => "Logged. It's waiting to share with your CGL.",
+            "logged-for" => "Logged. It counts straight away and shows who added it.",
+            "already" => "That's already logged.",
+            "confirmed" => "Confirmed.",
+            "confirmed-all" => "Confirmed everything waiting (except items you want to chat about).",
+            "chat" => "Note saved. The item stays open until you confirm it.",
+            "withdrawn" => "Withdrawn. You can log it again any time.",
+            "voided" => "Removed. A record that it was removed is kept.",
+            "changed" => "This item had already changed, so nothing was done.",
+            _ => return None,
+        }
+        .to_string(),
+    )
+}
+
+/// "Read a gospel – John", "Attended PnP".
+pub fn describe(cat: &Catalogue, item: &Item) -> String {
+    let label = cat
+        .activity_type(&item.activity_type)
+        .map_or(item.activity_type.as_str(), |t| t.label.as_str());
+    match &item.value {
+        Some(v) => format!("{label} – {v}"),
+        None => label.to_string(),
+    }
+}
+
+pub struct CardHead {
+    pub href: String,
+    pub name: String,
+    pub note: Option<String>,
+    pub waiting: Option<String>,
+}
+
+const STAGE_NAMES: [&str; 4] = [
+    "Starting out",
+    "Growing in devotion",
+    "Expanding your reach",
+    "Becoming a multiplying disciple",
+];
+
+/// A home-screen card for one area. `months_in_cycle` lists the cycle's months so far (for Giving).
+pub fn card(head: CardHead, view: AreaView, months_in_cycle: &[(i32, u8)]) -> Card {
+    let mut card = Card {
+        href: head.href,
+        name: head.name,
+        note: head.note,
+        dots: Vec::new(),
+        headline: String::new(),
+        detail: None,
+        next_step: None,
+        waiting: head.waiting,
+        months: Vec::new(),
+    };
+    match view {
+        AreaView::Stages {
+            stage,
+            next_step,
+            progress,
+            being_defined,
+        } => {
+            card.dots = (1..=4).map(|k| stage >= k).collect();
+            card.headline = match stage {
+                0 => "Your first step is ahead".to_string(),
+                s => format!("Stage {s} · {}", STAGE_NAMES[s as usize - 1]),
+            };
+            card.detail = (!progress.is_empty()).then_some(progress);
+            card.next_step = Some(match next_step {
+                Some(_) if being_defined => "The next stage is still being defined.".to_string(),
+                Some(s) => format!("Next step: {s}"),
+                None => "You've walked every stage in this area this cycle.".to_string(),
+            });
+        }
+        AreaView::Count { label, n } => card.headline = format!("{label}: {n}"),
+        AreaView::YesNo { label, .. } => card.headline = label,
+        AreaView::Months { months } => {
+            card.months = months_in_cycle
+                .iter()
+                .map(|&(y, m)| {
+                    (
+                        MONTHS[m as usize - 1].to_string(),
+                        months.iter().any(|g| g.year == y && g.month == m),
+                    )
+                })
+                .collect();
+            card.headline = match months.len() {
+                0 => "No months logged yet".to_string(),
+                1 => "Gave in 1 month this cycle".to_string(),
+                n => format!("Gave in {n} months this cycle"),
+            };
+        }
+    }
+    card
+}
+
+pub fn chip(state: ItemState, cgl_first_name: &str) -> (String, &'static str) {
+    match state {
+        ItemState::Counts => ("Counts".into(), "counts"),
+        ItemState::Pending => (format!("Waiting to share with {cgl_first_name}"), "wait"),
+        ItemState::LetsChat => ("Let's chat".into(), "wait"),
+        ItemState::Withdrawn => ("Withdrawn".into(), "gone"),
+        ItemState::Voided => ("Removed".into(), "gone"),
+    }
+}

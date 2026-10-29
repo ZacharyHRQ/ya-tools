@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<p><a href="{{ back_href }}">‹ Back</a></p>
+<h1>{{ heading }}</h1>
+{% for g in groups %}
+<h2>{{ g.area }}</h2>
+<div class="pick">{% for (href, label) in g.types %}<a href="{{ href }}">{{ label }}</a>{% endfor %}</div>
+{% endfor %}
+{% endblock %}

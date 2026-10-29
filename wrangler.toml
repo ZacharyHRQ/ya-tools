@@ -1,0 +1,26 @@
+# Design 004. Two environments:
+#   default (production): no database and no person picker, so every page says
+#     "sign-in is not ready yet" until login (intent 001) exists.
+#   dev: sample data only, with the development person picker turned on.
+name = "brighton-journey"
+main = "crates/web/build/worker/shim.mjs"
+compatibility_date = "2026-10-01"
+
+[build]
+command = "cd crates/web && worker-build --release"
+
+[vars]
+CHURCH_UTC_OFFSET_HOURS = "8" # assumed UTC+8; "today" and displayed dates use it
+
+[env.dev]
+name = "brighton-journey-dev"
+
+[env.dev.vars]
+DEV_ACTOR_PICKER = "on"
+CHURCH_UTC_OFFSET_HOURS = "8"
+
+[[env.dev.d1_databases]]
+binding = "DB"
+database_name = "brighton-journey-dev"
+database_id = "e65baf99-c108-43c8-9714-2fd84be8ba48"
+migrations_dir = "migrations"

@@ -1,0 +1,723 @@
+//! The Worker: routes, request context and handlers (design 004, item 12).
+//!
+//! Every handler follows the same steps: resolve who is asking, work out their
+//! scope from current CG memberships, load events, check `can()` (404 if
+//! refused), then render or append and redirect.
+
+mod actor;
+mod store;
+mod views;
+
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
+use askama::Template;
+use journey_core::{
+    Action, Actor, Catalogue, Display, Event, EventKind, Field, Item, ItemState, Role, SEED_CATALOGUE, Scope, Source,
+    YearMonth, area_view, can, confirm_all_candidates, last_updated, replay,
+};
+use time::{Date, OffsetDateTime, UtcOffset};
+use worker::{Env, Headers, Method, Request, Response, Result, console_error, event};
+
+use crate::store::{Appended, Person, Store};
+use crate::views::*;
+
+const WAITING_NUDGE_DAYS: i64 = 21;
+
+fn catalogue() -> &'static Catalogue {
+    static CATALOGUE: OnceLock<Catalogue> = OnceLock::new();
+    CATALOGUE.get_or_init(|| Catalogue::parse(SEED_CATALOGUE).expect("seed catalogue is validated by tests"))
+}
+
+#[event(fetch)]
+async fn fetch(req: Request, env: Env, _ctx: worker::Context) -> Result<Response> {
+    match route(req, &env).await {
+        Ok(response) => Ok(response),
+        Err(e) => {
+            console_error!("request failed: {e}");
+            message(500, "Something went wrong", "Please try again in a moment.")
+        }
+    }
+}
+
+async fn route(mut req: Request, env: &Env) -> Result<Response> {
+    if !actor::picker_enabled(env) {
+        return message(
+            503,
+            "Sign-in is not ready yet",
+            "This app is being set up. Please check back soon.",
+        );
+    }
+    let url = req.url()?;
+    let path = url.path().to_string();
+    let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+    let query: HashMap<String, String> = url.query_pairs().into_owned().collect();
+    let flash = query.get("m").and_then(|m| flash_text(m));
+    let store = Store::new(env.d1("DB")?);
+
+    match (req.method(), segments.as_slice()) {
+        (Method::Get, ["dev", "as"]) => return dev_picker(&store).await,
+        (Method::Get, ["dev", "as", id]) => {
+            return match store.person(id).await? {
+                Some(p) => redirect("/", Some(&actor::set_cookie(&p.id))),
+                None => not_found(),
+            };
+        }
+        _ => {}
+    }
+
+    let Some(app) = App::load(&req, env, store).await? else {
+        return redirect("/dev/as", None);
+    };
+    match (req.method(), segments.as_slice()) {
+        (Method::Get, []) => app.home(flash).await,
+        (Method::Get, ["journey"]) => app.journey(&app.me.id.clone(), flash).await,
+        (Method::Get, ["members", id]) => app.journey(id, flash).await,
+        (Method::Post, ["members", id, "confirm-all"]) => app.confirm_all(id).await,
+        (Method::Get, ["areas", area]) => app.area(area, query.get("for").map(String::as_str), flash).await,
+        (Method::Get, ["log"]) => {
+            let for_id = query.get("for").cloned().unwrap_or_else(|| app.me.id.clone());
+            match query.get("type") {
+                Some(t) => app.log_form(&for_id, t).await,
+                None => app.log_pick(&for_id).await,
+            }
+        }
+        (Method::Post, ["log"]) => {
+            let form = req.form_data().await?;
+            let field = |k: &str| form.get_field(k).unwrap_or_default();
+            app.log(
+                &field("for"),
+                &field("type"),
+                &field("value"),
+                &field("date"),
+                &field("request_key"),
+            )
+            .await
+        }
+        (Method::Post, ["items", id, action]) => {
+            let form = req.form_data().await?;
+            let note = form.get_field("note").filter(|n| !n.trim().is_empty());
+            let back = form.get_field("back").unwrap_or_default();
+            app.item_action(id, action, note, &back).await
+        }
+        _ => not_found(),
+    }
+}
+
+/// Everything known about the person asking, for one request.
+struct App {
+    store: Store,
+    cat: &'static Catalogue,
+    me: Person,
+    actor: Actor,
+    scope: Scope,
+    /// Members this CGL leads today, sorted by name (empty for members).
+    led: Vec<Person>,
+    now: OffsetDateTime,
+    /// The church's UTC offset; "today" and displayed dates use it.
+    offset: UtcOffset,
+    today: Date,
+}
+
+impl App {
+    async fn load(req: &Request, env: &Env, store: Store) -> Result<Option<App>> {
+        let Some(id) = actor::chosen_person(req) else {
+            return Ok(None);
+        };
+        let Some(me) = store.person(&id).await? else {
+            return Ok(None);
+        };
+        let offset_hours: i8 = env
+            .var("CHURCH_UTC_OFFSET_HOURS")
+            .map(|v| v.to_string())
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(8);
+        let now = OffsetDateTime::from_unix_timestamp_nanos(worker::Date::now().as_millis() as i128 * 1_000_000)
+            .map_err(|e| worker::Error::RustError(e.to_string()))?;
+        let offset = UtcOffset::from_hms(offset_hours, 0, 0).unwrap_or(UtcOffset::UTC);
+        let today = now.to_offset(offset).date();
+        let led = if me.role() == Role::Cgl {
+            store.led_members(&me.id, today).await?
+        } else {
+            Vec::new()
+        };
+        let actor = Actor {
+            person_id: me.id.clone(),
+            role: me.role(),
+        };
+        let scope = Scope {
+            leads: led.iter().map(|p| p.id.clone()).collect(),
+        };
+        Ok(Some(App {
+            store,
+            cat: catalogue(),
+            me,
+            actor,
+            scope,
+            led,
+            now,
+            offset,
+            today,
+        }))
+    }
+
+    fn chrome(&self, title: &str, flash: Option<String>) -> Chrome {
+        Chrome {
+            title: title.to_string(),
+            viewer_name: self.me.name.clone(),
+            dev_picker: true,
+            flash,
+        }
+    }
+
+    fn can(&self, action: Action, subject_id: &str, item: Option<&Item>) -> bool {
+        can(&self.actor, &self.scope, action, subject_id, item, self.cat)
+    }
+
+    /// The person whose journey this is, if the viewer may see it.
+    async fn subject(&self, id: &str) -> Result<Option<Person>> {
+        if !self.can(Action::ViewJourney, id, None) {
+            return Ok(None);
+        }
+        self.store.person(id).await
+    }
+
+    async fn home(&self, flash: Option<String>) -> Result<Response> {
+        if self.me.role() == Role::Cgl {
+            self.cgl_home(flash).await
+        } else {
+            self.journey(&self.me.id, flash).await
+        }
+    }
+
+    async fn journey(&self, subject_id: &str, flash: Option<String>) -> Result<Response> {
+        let Some(subject) = self.subject(subject_id).await? else {
+            return not_found();
+        };
+        let own = subject.id == self.me.id;
+        let items = replay(&self.store.events_for(&[&subject.id]).await?);
+        let cgl = self.store.cgl_of(&subject.id, self.today).await?;
+        let months = self.months_so_far();
+        let mut cards = Vec::new();
+        for area in &self.cat.areas {
+            let is_giving = matches!(area.display, Display::Months { .. });
+            if is_giving && !self.can(Action::ViewGiving, &subject.id, None) {
+                continue;
+            }
+            let waiting = items
+                .iter()
+                .filter(|i| i.state.is_waiting() && self.cat.area_of(&i.activity_type) == Some(area.id.as_str()))
+                .count();
+            let waiting = match (waiting, own, &cgl) {
+                (0, _, _) => None,
+                (n, true, Some(c)) => Some(format!("{n} waiting to share with {}", c.first_name())),
+                (n, true, None) => Some(format!("{n} waiting to share with your CGL")),
+                (n, false, _) => Some(format!("{n} waiting for you to confirm")),
+            };
+            let head = CardHead {
+                href: format!("/areas/{}?for={}", area.id, subject.id),
+                name: area.name.clone(),
+                note: area.note.clone(),
+                waiting,
+            };
+            if let Some(view) = area_view(self.cat, &area.id, &items, &self.cat.cycle) {
+                cards.push(card(head, view, &months));
+            }
+        }
+        let page = JourneyPage {
+            chrome: self.chrome(&subject.name, flash),
+            heading: if own {
+                format!("Hi {}", subject.first_name())
+            } else {
+                subject.name.clone()
+            },
+            subtitle: format!(
+                "Cycle {} – {}",
+                fmt_date(self.cat.cycle.start),
+                fmt_date(self.cat.cycle.end)
+            ),
+            log_href: if own {
+                "/log".into()
+            } else {
+                format!("/log?for={}", subject.id)
+            },
+            back_href: (!own || self.me.role() == Role::Cgl).then(|| "/".to_string()),
+            cards,
+        };
+        html(page)
+    }
+
+    async fn cgl_home(&self, flash: Option<String>) -> Result<Response> {
+        let ids: Vec<&str> = self.led.iter().map(|p| p.id.as_str()).collect();
+        let events = self.store.events_for(&ids).await?;
+        let items = replay(&events);
+        let mut groups = Vec::new();
+        let mut members = Vec::new();
+        for person in &self.led {
+            let rows: Vec<QueueRow> = items
+                .iter()
+                .filter(|i| i.subject_id == person.id && i.state.is_waiting())
+                .map(|i| {
+                    let days = (self.now - i.recorded_at).whole_days();
+                    QueueRow {
+                        id: i.id.clone(),
+                        what: describe(self.cat, i),
+                        when: fmt_date(i.occurred_on),
+                        waited: (days >= WAITING_NUDGE_DAYS).then(|| format!("waiting {} weeks", days / 7)),
+                        chat_note: i.chat_note.as_ref().map(|n| n.text.clone()),
+                    }
+                })
+                .collect();
+            if !rows.is_empty() {
+                groups.push(QueueGroup {
+                    member_id: person.id.clone(),
+                    name: person.name.clone(),
+                    confirm_all: confirm_all_candidates(&items, &person.id).len(),
+                    rows,
+                });
+            }
+            let last = last_updated(&events, &person.id).map(|t| fmt_date(self.local_date(t)));
+            members.push(MemberRow {
+                href: format!("/members/{}", person.id),
+                name: person.name.clone(),
+                last_updated: last.map_or("Nothing logged yet".into(), |d| format!("Last updated {d}")),
+            });
+        }
+        html(CglHomePage {
+            chrome: self.chrome("Home", flash),
+            first_name: self.me.first_name().into(),
+            groups,
+            members,
+        })
+    }
+
+    async fn area(&self, area_id: &str, for_id: Option<&str>, flash: Option<String>) -> Result<Response> {
+        let subject_id = for_id.unwrap_or(&self.me.id);
+        let Some(area) = self.cat.area(area_id) else {
+            return not_found();
+        };
+        let Some(subject) = self.subject(subject_id).await? else {
+            return not_found();
+        };
+        if matches!(area.display, Display::Months { .. }) && !self.can(Action::ViewGiving, &subject.id, None) {
+            return not_found();
+        }
+        let names: HashMap<String, String> = self
+            .store
+            .people()
+            .await?
+            .into_iter()
+            .map(|p| (p.id.clone(), p.first_name().to_string()))
+            .collect();
+        let name = |id: &str| names.get(id).cloned().unwrap_or_else(|| "someone".into());
+        let cgl_name = self
+            .store
+            .cgl_of(&subject.id, self.today)
+            .await?
+            .map_or("your CGL".into(), |c| c.first_name().to_string());
+        let mut items: Vec<Item> = replay(&self.store.events_for(&[&subject.id]).await?)
+            .into_iter()
+            .filter(|i| self.cat.area_of(&i.activity_type) == Some(area.id.as_str()))
+            .collect();
+        items.sort_by(|a, b| (b.occurred_on, b.recorded_at).cmp(&(a.occurred_on, a.recorded_at)));
+        let rows = items
+            .iter()
+            .map(|i| {
+                let mut meta = vec![fmt_date(i.occurred_on)];
+                if i.entered_by != i.subject_id {
+                    meta.push(format!("added by {}", name(&i.entered_by)));
+                }
+                if let Some(by) = &i.confirmed_by {
+                    meta.push(format!("confirmed with {}", name(by)));
+                }
+                if let Some(v) = &i.voided {
+                    meta.push(format!("removed by {}: {}", name(&v.by), v.text));
+                }
+                let (chip, chip_class) = chip(i.state, &cgl_name);
+                EntryRow {
+                    id: i.id.clone(),
+                    what: describe(self.cat, i),
+                    meta: meta.join(" · "),
+                    chip,
+                    chip_class,
+                    note: i.chat_note.as_ref().map(|n| format!("{}: “{}”", name(&n.by), n.text)),
+                    struck: !i.state.is_waiting() && i.state != ItemState::Counts,
+                    can_withdraw: self.can(Action::Withdraw, &subject.id, Some(i)),
+                    can_void: self.can(Action::Void, &subject.id, Some(i)),
+                }
+            })
+            .collect();
+        let back_href = match (subject.id == self.me.id, self.me.role()) {
+            (true, Role::Member) => "/".to_string(),
+            (true, Role::Cgl) => "/journey".to_string(),
+            (false, _) => format!("/members/{}", subject.id),
+        };
+        html(AreaPage {
+            chrome: self.chrome(&area.name, flash),
+            title: if subject.id == self.me.id {
+                area.name.clone()
+            } else {
+                format!("{} · {}", area.name, subject.name)
+            },
+            back_href,
+            here: format!("/areas/{}?for={}", area.id, subject.id),
+            rows,
+        })
+    }
+
+    async fn log_pick(&self, for_id: &str) -> Result<Response> {
+        let Some(subject) = self.subject(for_id).await? else {
+            return not_found();
+        };
+        let own = subject.id == self.me.id;
+        let giving_ok = self.can(Action::ViewGiving, &subject.id, None);
+        let groups = self
+            .cat
+            .areas
+            .iter()
+            .filter(|a| giving_ok || !matches!(a.display, Display::Months { .. }))
+            .map(|a| PickGroup {
+                area: a.name.clone(),
+                types: self
+                    .cat
+                    .activity_types
+                    .iter()
+                    .filter(|t| t.area == a.id && !t.retired)
+                    .map(|t| (format!("/log?for={}&type={}", subject.id, t.id), t.label.clone()))
+                    .collect(),
+            })
+            .filter(|g| !g.types.is_empty())
+            .collect();
+        html(LogPickPage {
+            chrome: self.chrome("Log", None),
+            heading: if own {
+                "What did you do?".into()
+            } else {
+                format!("Log for {}", subject.first_name())
+            },
+            back_href: if own {
+                "/".into()
+            } else {
+                format!("/members/{}", subject.id)
+            },
+            groups,
+        })
+    }
+
+    async fn log_form(&self, for_id: &str, type_id: &str) -> Result<Response> {
+        let Some(subject) = self.subject(for_id).await? else {
+            return not_found();
+        };
+        let Some(t) = self.cat.activity_type(type_id).filter(|t| !t.retired) else {
+            return not_found();
+        };
+        if self.is_giving_type(type_id) && !self.can(Action::ViewGiving, &subject.id, None) {
+            return not_found();
+        }
+        let own = subject.id == self.me.id;
+        let (field_kind, options, placeholder) = match &t.field {
+            None => ("none", Vec::new(), String::new()),
+            Some(Field::Pick { options }) => ("pick", options.clone(), String::new()),
+            Some(Field::Text { placeholder }) => ("text", Vec::new(), placeholder.clone().unwrap_or_default()),
+            Some(Field::Month) => ("month", Vec::new(), String::new()),
+        };
+        let cgl = self.store.cgl_of(&subject.id, self.today).await?;
+        let mut hint = if t.needs_confirming && self.me.role() == Role::Member {
+            format!(
+                "You'll share this one with {} before it counts, usually at your monthly CG meeting.",
+                cgl.as_ref().map_or("your CGL", |c| c.first_name())
+            )
+        } else if !own {
+            format!(
+                "This counts straight away and shows “added by {}” to {}.",
+                self.me.first_name(),
+                subject.first_name()
+            )
+        } else {
+            "This counts straight away.".to_string()
+        };
+        if let Some(h) = &t.hint {
+            hint = format!("{h} {hint}");
+        }
+        let field_name = match &t.field {
+            Some(Field::Month) => "Which month".to_string(),
+            Some(_) => "Detail".to_string(),
+            None => String::new(),
+        };
+        html(LogFormPage {
+            chrome: self.chrome(&t.label, None),
+            heading: if own {
+                t.label.clone()
+            } else {
+                format!("{} · for {}", t.label, subject.first_name())
+            },
+            for_id: subject.id.clone(),
+            type_id: t.id.clone(),
+            field_kind,
+            field_name,
+            options,
+            placeholder,
+            this_month: format!("{:04}-{:02}", self.today.year(), self.today.month() as u8),
+            today: self.today.to_string(),
+            min_date: self.cat.cycle.start.to_string(),
+            hint,
+            request_key: uuid::Uuid::new_v4().to_string(),
+            back_href: format!("/log?for={}", subject.id),
+        })
+    }
+
+    async fn log(&self, for_id: &str, type_id: &str, value: &str, date: &str, request_key: &str) -> Result<Response> {
+        let Some(subject) = self.subject(for_id).await? else {
+            return not_found();
+        };
+        if !self.can(Action::Log, &subject.id, None) {
+            return not_found();
+        }
+        let Some(t) = self.cat.activity_type(type_id).filter(|t| !t.retired) else {
+            return not_found();
+        };
+        let giving = self.is_giving_type(type_id);
+        if giving && !self.can(Action::ViewGiving, &subject.id, None) {
+            return not_found();
+        }
+        let value = value.trim();
+        let invalid = |why: &str| message(400, "Please check that", why);
+        let value = match &t.field {
+            None => None,
+            Some(_) if value.is_empty() => return invalid("Please fill in the detail."),
+            Some(Field::Pick { options }) if !options.iter().any(|o| o == value) => {
+                return invalid("Please pick one of the options.");
+            }
+            Some(Field::Month) => match YearMonth::parse(value) {
+                Some(m) if self.month_in_cycle(m) => Some(m.to_string()),
+                _ => return invalid("Please pick a month in this cycle, up to this month."),
+            },
+            Some(_) => Some(value.chars().take(120).collect::<String>()),
+        };
+        let occurred_on = if giving {
+            Some(self.today)
+        } else {
+            store::parse_date(date)
+        };
+        let Some(occurred_on) = occurred_on.filter(|d| self.cat.cycle.contains(*d) && *d <= self.today) else {
+            return invalid("Please pick a date in this cycle, up to today.");
+        };
+        let back = if subject.id == self.me.id {
+            "/".to_string()
+        } else {
+            format!("/members/{}", subject.id)
+        };
+        if giving {
+            let items = replay(&self.store.events_for(&[&subject.id]).await?);
+            let already = items
+                .iter()
+                .any(|i| i.activity_type == t.id && i.value == value && i.state == ItemState::Counts);
+            if already {
+                return redirect(&with_flash(&back, "already"), None);
+            }
+        }
+        let source = if self.me.role() == Role::Cgl {
+            Source::Cgl
+        } else {
+            Source::Member
+        };
+        let id = uuid::Uuid::new_v4().to_string();
+        let event = Event {
+            id: id.clone(),
+            item_id: id,
+            kind: EventKind::Submitted,
+            subject_id: subject.id.clone(),
+            actor_id: self.me.id.clone(),
+            source,
+            activity_type: Some(t.id.clone()),
+            value,
+            occurred_on: Some(occurred_on),
+            recorded_at: self.now,
+            requires_confirmation: t.needs_confirming,
+            note: None,
+            request_key: (!request_key.is_empty()).then(|| request_key.to_string()),
+        };
+        self.store.append(&event, 0).await?;
+        let flash = match (subject.id == self.me.id, t.needs_confirming && source == Source::Member) {
+            (false, _) => "logged-for",
+            (true, true) => "logged-wait",
+            (true, false) => "logged",
+        };
+        redirect(&with_flash(&back, flash), None)
+    }
+
+    async fn item_action(&self, item_id: &str, action: &str, note: Option<String>, back: &str) -> Result<Response> {
+        let (action, kind) = match action {
+            "confirm" => (Action::Confirm, EventKind::Confirmed),
+            "chat" => (Action::Chat, EventKind::ChatRequested),
+            "withdraw" => (Action::Withdraw, EventKind::Withdrawn),
+            "void" => (Action::Void, EventKind::Voided),
+            _ => return not_found(),
+        };
+        let events = self.store.events_for_item(item_id).await?;
+        let Some(item) = replay(&events).into_iter().next() else {
+            return not_found();
+        };
+        if !self.can(action, &item.subject_id, Some(&item)) {
+            return not_found();
+        }
+        let note = match kind {
+            EventKind::ChatRequested => Some(note.unwrap_or_else(|| "Let's chat about this one at CG.".into())),
+            EventKind::Voided => Some(note.unwrap_or_else(|| "Logged by mistake".into())),
+            _ => None,
+        };
+        let appended = self
+            .store
+            .append(&self.follow_up(&item, kind, note), events.len())
+            .await?;
+        let flash = match (appended, kind) {
+            (Appended::Conflict, _) => "changed",
+            (_, EventKind::Confirmed) => "confirmed",
+            (_, EventKind::ChatRequested) => "chat",
+            (_, EventKind::Withdrawn) => "withdrawn",
+            _ => "voided",
+        };
+        let back = if back.starts_with('/') && !back.starts_with("//") {
+            back
+        } else {
+            "/"
+        };
+        redirect(&with_flash(back, flash), None)
+    }
+
+    async fn confirm_all(&self, subject_id: &str) -> Result<Response> {
+        if !self.scope.leads.iter().any(|m| m == subject_id) {
+            return not_found();
+        }
+        let events = self.store.events_for(&[subject_id]).await?;
+        let items = replay(&events);
+        let mut changed = false;
+        for item in confirm_all_candidates(&items, subject_id) {
+            if !self.can(Action::Confirm, subject_id, Some(item)) {
+                continue;
+            }
+            let count = events.iter().filter(|e| e.item_id == item.id).count();
+            changed |= self
+                .store
+                .append(&self.follow_up(item, EventKind::Confirmed, None), count)
+                .await?
+                == Appended::Conflict;
+        }
+        redirect(
+            &with_flash("/", if changed { "changed" } else { "confirmed-all" }),
+            None,
+        )
+    }
+
+    fn follow_up(&self, item: &Item, kind: EventKind, note: Option<String>) -> Event {
+        Event {
+            id: uuid::Uuid::new_v4().to_string(),
+            item_id: item.id.clone(),
+            kind,
+            subject_id: item.subject_id.clone(),
+            actor_id: self.me.id.clone(),
+            source: if self.me.role() == Role::Cgl {
+                Source::Cgl
+            } else {
+                Source::Member
+            },
+            activity_type: None,
+            value: None,
+            occurred_on: None,
+            recorded_at: self.now,
+            requires_confirmation: false,
+            note,
+            request_key: None,
+        }
+    }
+
+    fn is_giving_type(&self, type_id: &str) -> bool {
+        self.cat
+            .areas
+            .iter()
+            .any(|a| matches!(&a.display, Display::Months { activity_type } if activity_type == type_id))
+    }
+
+    fn month_in_cycle(&self, m: YearMonth) -> bool {
+        let start = (self.cat.cycle.start.year(), self.cat.cycle.start.month() as u8);
+        let end = (
+            self.today.min(self.cat.cycle.end).year(),
+            self.today.min(self.cat.cycle.end).month() as u8,
+        );
+        (start..=end).contains(&(m.year, m.month))
+    }
+
+    /// The cycle's months from its start up to this month, for the Giving ticks.
+    fn months_so_far(&self) -> Vec<(i32, u8)> {
+        let last = self.today.min(self.cat.cycle.end);
+        let mut months = Vec::new();
+        let (mut y, mut m) = (self.cat.cycle.start.year(), self.cat.cycle.start.month() as u8);
+        while (y, m) <= (last.year(), last.month() as u8) {
+            months.push((y, m));
+            (y, m) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
+        }
+        months
+    }
+
+    fn local_date(&self, t: OffsetDateTime) -> Date {
+        t.to_offset(self.offset).date()
+    }
+}
+
+// ---------------------------------------------------------------- responses
+
+fn html(page: impl Template) -> Result<Response> {
+    let body = page.render().map_err(|e| worker::Error::RustError(e.to_string()))?;
+    Response::from_html(body)
+}
+
+fn message(status: u16, heading: &str, body: &str) -> Result<Response> {
+    let chrome = Chrome {
+        title: heading.into(),
+        viewer_name: String::new(),
+        dev_picker: false,
+        flash: None,
+    };
+    Ok(html(MessagePage {
+        chrome,
+        heading: heading.into(),
+        body: body.into(),
+    })?
+    .with_status(status))
+}
+
+fn not_found() -> Result<Response> {
+    message(404, "Not found", "There's nothing here, or it isn't yours to see.")
+}
+
+fn redirect(location: &str, set_cookie: Option<&str>) -> Result<Response> {
+    let headers = Headers::new();
+    headers.set("Location", location)?;
+    if let Some(cookie) = set_cookie {
+        headers.set("Set-Cookie", cookie)?;
+    }
+    Ok(Response::empty()?.with_status(303).with_headers(headers))
+}
+
+fn with_flash(path: &str, code: &str) -> String {
+    let sep = if path.contains('?') { '&' } else { '?' };
+    format!("{path}{sep}m={code}")
+}
+
+async fn dev_picker(store: &Store) -> Result<Response> {
+    let people = store.people().await?.into_iter().map(|p| {
+        let role = if p.role() == Role::Cgl { "CGL" } else { "member" }.to_string();
+        (format!("/dev/as/{}", p.id), p.name, role)
+    });
+    let chrome = Chrome {
+        title: "Choose a person".into(),
+        viewer_name: String::new(),
+        dev_picker: false,
+        flash: None,
+    };
+    html(DevPickPage {
+        chrome,
+        people: people.collect(),
+    })
+}

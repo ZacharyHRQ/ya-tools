@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<p><a href="{{ back_href }}">‹ Back</a></p>
+<h1>{{ heading }}</h1>
+<form method="post" action="/log">
+  <input type="hidden" name="for" value="{{ for_id }}">
+  <input type="hidden" name="type" value="{{ type_id }}">
+  <input type="hidden" name="request_key" value="{{ request_key }}">
+  {% if field_kind == "pick" %}<label for="value">{{ field_name }}</label><select id="value" name="value">{% for o in options %}<option>{{ o }}</option>{% endfor %}</select>{% endif %}
+  {% if field_kind == "text" %}<label for="value">{{ field_name }}</label><input id="value" name="value" required maxlength="120" placeholder="{{ placeholder }}">{% endif %}
+  {% if field_kind == "month" %}<label for="value">{{ field_name }}</label><input id="value" name="value" type="month" required value="{{ this_month }}" max="{{ this_month }}">{% endif %}
+  {% if field_kind != "month" %}<label for="date">When</label><input id="date" name="date" type="date" required value="{{ today }}" min="{{ min_date }}" max="{{ today }}">{% endif %}
+  <p class="muted">{{ hint }}</p>
+  <button class="btn wide">Save</button>
+</form>
+{% endblock %}

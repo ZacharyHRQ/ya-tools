@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Dev preview</h1>
+<p class="sub">Sample people only. Login comes later (intent 001). Choose who to be:</p>
+<div class="pick">{% for (href, name, role) in people %}<a href="{{ href }}">{{ name }} <span class="muted">({{ role }})</span></a>{% endfor %}</div>
+{% endblock %}

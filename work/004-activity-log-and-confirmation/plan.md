@@ -90,6 +90,23 @@ hand on phones.
     rules.
 *   **`rustfmt.toml`** sets `max_width = 120`.
 
+## Departures in slices 3–4 (recorded 2026-10-29)
+
+*   **No separate spike.** The `workers-rs` + D1 + `askama` check was done
+    by building the real `crates/web` crate; it compiled and passed the smoke
+    test locally, so a throwaway spike added nothing.
+*   **`rust-toolchain.toml` pins Rust 1.91** (worker 0.8 needs it).
+*   **Routing is a single `match` on method and path** instead of the
+    framework `Router`, so handlers are plain methods.
+*   **The database enforces append-only**: triggers on `events` refuse
+    `UPDATE` and `DELETE`.
+*   **`CHURCH_UTC_OFFSET_HOURS = 8`** is an assumption (Singapore time) for
+    "today" and displayed dates. Confirm or change it in `wrangler.toml`.
+*   **CGLs can't log Giving for a member** while `giving_visible_to_cgl` is
+    off. The Giving pick and form return 404 for them.
+*   **The dev seed** is `seeds/dev.sql` (applied with `wrangler d1 execute`),
+    not a migration, so it can never reach production.
+
 ## Open from slice 2
 
 *   **Lifetime milestones vs the cycle.** Every area counts only activities

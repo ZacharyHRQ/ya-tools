@@ -1,0 +1,17 @@
+[package]
+name = "web"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "Cloudflare Worker: routes, D1 store, templates, dev actor stub (design 004)."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+journey-core = { path = "../journey-core" }
+worker = { version = "0.8", features = ["d1"] }
+askama = "0.16"
+serde = { version = "1", features = ["derive"] }
+time = { version = "0.3", features = ["macros", "parsing", "formatting"] }
+uuid = { version = "1", features = ["v4", "js"] }
