@@ -1,4 +1,5 @@
 # Brighton Journey catalogue: seed data for areas, activity types and stage rules.
+# Verses are proposed (from Bryan's prototype, 2026-10-30), pending owner sign-off.
 # Source of truth for values: docs/domain/brighton-journey.md. Change that doc first.
 #
 # Rule kinds (stage conditions):
@@ -20,6 +21,7 @@ end = "2026-12-31"
 [[areas]]
 id = "word"
 name = "Growing in Word"
+verse = "Your word is a lamp for my feet, a light on my path. — Psalm 119:105"
 display = { kind = "stages" }
 
 [[areas.stages]]
@@ -41,18 +43,21 @@ rule = { all_of = [ { distinct = { type = "gospel", n = 4 } }, { distinct = { ty
 [[areas]]
 id = "membership"
 name = "Membership"
-note = "How this area is staged is still being decided (domain Q3)."
+verse = "So in Christ we, though many, form one body. — Romans 12:5"
+note = "How this area is staged is still being decided."
 display = { kind = "yes_no", activity_type = "baptised", yes = "Baptised", no = "Not yet baptised" }
 
 [[areas]]
 id = "giving"
 name = "Giving"
+verse = "God loves a cheerful giver. — 2 Corinthians 9:7"
 display = { kind = "months", activity_type = "gave" }
 
 [[areas]]
 id = "serving"
 name = "Serving"
-note = "Stages 3–4 are still being defined (domain Q4)."
+verse = "Serve one another humbly in love. — Galatians 5:13"
+note = "Stages 3–4 are still being defined."
 display = { kind = "stages" }
 
 [[areas.stages]]
@@ -72,6 +77,7 @@ next_step = "Stage 4 is still being defined"
 [[areas]]
 id = "mentoring"
 name = "Mentoring"
+verse = "Entrust to reliable people who will also be qualified to teach others. — 2 Timothy 2:2"
 display = { kind = "stages" }
 
 [[areas.stages]]
@@ -93,12 +99,14 @@ rule = { count = { type = "begin_taught", n = 1 } }
 [[areas]]
 id = "prayer"
 name = "Prayer"
+verse = "Devote yourselves to prayer, being watchful and thankful. — Colossians 4:2"
 note = "Your Prayer stage will show once pro-rated tracking is ready, so joining partway through the year is fair."
 display = { kind = "count", activity_type = "pnp", label = "PnP attended this cycle" }
 
 [[areas]]
 id = "equipping"
 name = "Equipping"
+verse = "To equip his people for works of service. — Ephesians 4:12"
 note = "Stage 3 (finishing a whole module) is still being defined."
 display = { kind = "stages" }
 
@@ -119,7 +127,8 @@ next_step = "Stage 4 is still being defined"
 [[areas]]
 id = "missions"
 name = "Missions"
-note = "Stages 1–2 are still being clarified (domain Q6)."
+verse = "Go and make disciples of all nations. — Matthew 28:19"
+note = "Stages 1–2 are still being clarified."
 display = { kind = "stages" }
 
 [[areas.stages]]
@@ -141,6 +150,7 @@ rule = { count = { type = "trip", n = 2 } }
 [[areas]]
 id = "goodworks"
 name = "Good Works"
+verse = "Let your light shine before others, that they may see your good deeds. — Matthew 5:16"
 display = { kind = "stages" }
 
 [[areas.stages]]
@@ -162,6 +172,7 @@ rule = { one_of = [ { count = { type = "gw_event", n = 3 } }, { count = { type =
 [[areas]]
 id = "evangelism"
 name = "Evangelism"
+verse = "Always be prepared to give an answer for the hope that you have. — 1 Peter 3:15"
 note = "Stage 3 counts invitations only for now; \"invitee signed up\" and stage 4 wait on how to record other people."
 display = { kind = "stages" }
 

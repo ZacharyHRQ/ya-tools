@@ -77,8 +77,13 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
         return redirect("/dev/as", None);
     };
     match (req.method(), segments.as_slice()) {
+        (Method::Get, []) if !actor::seen_guide(&req) => redirect("/guide?first=1", None),
         (Method::Get, []) => app.home(flash).await,
+        (Method::Get, ["guide"]) => app.guide(query.contains_key("first")),
+        (Method::Get, ["guide", "start"]) => redirect("/", Some(actor::SEEN_GUIDE_COOKIE)),
         (Method::Get, ["journey"]) => app.journey(&app.me.id.clone(), flash).await,
+        (Method::Get, ["mylog"]) => app.my_log(flash).await,
+        (Method::Get, ["members"]) => app.members().await,
         (Method::Get, ["members", id]) => app.journey(id, flash).await,
         (Method::Post, ["members", id, "confirm-all"]) => app.confirm_all(id).await,
         (Method::Get, ["areas", area]) => app.area(area, query.get("for").map(String::as_str), flash).await,
@@ -98,6 +103,7 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
                 &field("value"),
                 &field("date"),
                 &field("request_key"),
+                &field("reflection"),
             )
             .await
         }
@@ -167,12 +173,47 @@ impl App {
         }))
     }
 
-    fn chrome(&self, title: &str, flash: Option<String>) -> Chrome {
+    /// Page chrome with the tabs for the viewer's role; `active` is the current tab's href.
+    fn chrome(&self, title: &str, flash: Option<String>, active: &str) -> Chrome {
+        let tabs: &[(&'static str, &'static str)] = match self.me.role() {
+            Role::Member => &[("My journey", "/"), ("Log", "/log"), ("My log", "/mylog")],
+            Role::Cgl => &[
+                ("To confirm", "/"),
+                ("Members", "/members"),
+                ("My journey", "/journey"),
+                ("My log", "/mylog"),
+            ],
+        };
         Chrome {
             title: title.to_string(),
             viewer_name: self.me.name.clone(),
             dev_picker: true,
             flash,
+            tabs: tabs
+                .iter()
+                .map(|&(label, href)| Tab {
+                    label,
+                    href,
+                    active: href == active,
+                })
+                .collect(),
+        }
+    }
+
+    fn guide(&self, first_visit: bool) -> Result<Response> {
+        let mut chrome = self.chrome("Welcome", None, "");
+        if first_visit {
+            chrome.tabs.clear();
+        }
+        html(GuidePage { chrome, first_visit })
+    }
+
+    /// The tab a page about `subject_id` belongs under.
+    fn tab_for(&self, subject_id: &str) -> &'static str {
+        match (subject_id == self.me.id, self.me.role()) {
+            (true, Role::Member) => "/",
+            (true, Role::Cgl) => "/journey",
+            (false, _) => "/members",
         }
     }
 
@@ -225,6 +266,7 @@ impl App {
             let head = CardHead {
                 href: format!("/areas/{}?for={}", area.id, subject.id),
                 name: area.name.clone(),
+                verse: area.verse.clone(),
                 note: area.note.clone(),
                 waiting,
             };
@@ -232,8 +274,9 @@ impl App {
                 cards.push(card(head, view, &months));
             }
         }
+        let overview = cards.iter().map(overview_row).collect();
         let page = JourneyPage {
-            chrome: self.chrome(&subject.name, flash),
+            chrome: self.chrome(&subject.name, flash, self.tab_for(&subject.id)),
             heading: if own {
                 format!("Hi {}", subject.first_name())
             } else {
@@ -249,7 +292,8 @@ impl App {
             } else {
                 format!("/log?for={}", subject.id)
             },
-            back_href: (!own || self.me.role() == Role::Cgl).then(|| "/".to_string()),
+            back_href: (!own).then(|| "/members".to_string()),
+            overview,
             cards,
         };
         html(page)
@@ -260,7 +304,6 @@ impl App {
         let events = self.store.events_for(&ids).await?;
         let items = replay(&events);
         let mut groups = Vec::new();
-        let mut members = Vec::new();
         for person in &self.led {
             let rows: Vec<QueueRow> = items
                 .iter()
@@ -284,18 +327,91 @@ impl App {
                     rows,
                 });
             }
-            let last = last_updated(&events, &person.id).map(|t| fmt_date(self.local_date(t)));
-            members.push(MemberRow {
-                href: format!("/members/{}", person.id),
-                name: person.name.clone(),
-                last_updated: last.map_or("Nothing logged yet".into(), |d| format!("Last updated {d}")),
-            });
         }
         html(CglHomePage {
-            chrome: self.chrome("Home", flash),
+            chrome: self.chrome("To confirm", flash, "/"),
             first_name: self.me.first_name().into(),
             groups,
+        })
+    }
+
+    async fn members(&self) -> Result<Response> {
+        if self.me.role() != Role::Cgl {
+            return not_found();
+        }
+        let ids: Vec<&str> = self.led.iter().map(|p| p.id.as_str()).collect();
+        let events = self.store.events_for(&ids).await?;
+        let members = self
+            .led
+            .iter()
+            .map(|person| {
+                let last = last_updated(&events, &person.id).map(|t| fmt_date(self.local_date(t)));
+                MemberRow {
+                    href: format!("/members/{}", person.id),
+                    name: person.name.clone(),
+                    last_updated: last.map_or("Nothing logged yet".into(), |d| format!("Last updated {d}")),
+                }
+            })
+            .collect();
+        html(MembersPage {
+            chrome: self.chrome("Members", None, "/members"),
             members,
+        })
+    }
+
+    /// Everything the viewer logged for themselves, newest first, with Delete.
+    async fn my_log(&self, flash: Option<String>) -> Result<Response> {
+        let ids = [self.me.id.as_str()];
+        let (events, cgl) = futures::join!(self.store.events_for(&ids), self.store.cgl_of(&self.me.id, self.today));
+        let (events, cgl) = (events?, cgl?);
+        let cgl_name = cgl
+            .as_ref()
+            .map_or("your CGL".to_string(), |c| c.first_name().to_string());
+        let mut items: Vec<Item> = replay(&events)
+            .into_iter()
+            .filter(|i| !matches!(i.state, ItemState::Withdrawn | ItemState::Voided))
+            .collect();
+        items.sort_by(|a, b| (b.occurred_on, b.recorded_at).cmp(&(a.occurred_on, a.recorded_at)));
+        let rows = items
+            .iter()
+            .map(|i| {
+                let mut meta = vec![fmt_date(i.occurred_on)];
+                if i.entered_by != i.subject_id {
+                    meta.push(format!(
+                        "added by {}",
+                        if i.entered_by == cgl.as_ref().map_or("", |c| c.id.as_str()) {
+                            cgl_name.as_str()
+                        } else {
+                            "your CGL"
+                        }
+                    ));
+                }
+                if i.confirmed_by.is_some() {
+                    meta.push(format!("confirmed with {cgl_name}"));
+                }
+                let (chip, chip_class) = chip(i.state, &cgl_name);
+                let area = self
+                    .cat
+                    .area_of(&i.activity_type)
+                    .and_then(|a| self.cat.area(a))
+                    .map_or(String::new(), |a| a.name.clone());
+                MyLogRow {
+                    id: i.id.clone(),
+                    area,
+                    what: describe(self.cat, i),
+                    meta: meta.join(" · "),
+                    chip,
+                    chip_class,
+                    note: i.chat_note.as_ref().map(|n| format!("{cgl_name}: “{}”", n.text)),
+                    reflection: i.reflection.clone(),
+                    can_delete: self.can(Action::Withdraw, &self.me.id, Some(i))
+                        || self.can(Action::Void, &self.me.id, Some(i)),
+                }
+            })
+            .collect();
+        html(MyLogPage {
+            chrome: self.chrome("My log", flash, "/mylog"),
+            rows,
         })
     }
 
@@ -357,6 +473,11 @@ impl App {
                     chip,
                     chip_class,
                     note: i.chat_note.as_ref().map(|n| format!("{}: “{}”", name(&n.by), n.text)),
+                    reflection: if subject.id == self.me.id {
+                        i.reflection.clone()
+                    } else {
+                        None
+                    },
                     struck: !i.state.is_waiting() && i.state != ItemState::Counts,
                     can_withdraw: self.can(Action::Withdraw, &subject.id, Some(i)),
                     can_void: self.can(Action::Void, &subject.id, Some(i)),
@@ -369,7 +490,7 @@ impl App {
             (false, _) => format!("/members/{}", subject.id),
         };
         html(AreaPage {
-            chrome: self.chrome(&area.name, flash),
+            chrome: self.chrome(&area.name, flash, self.tab_for(&subject.id)),
             title: if subject.id == self.me.id {
                 area.name.clone()
             } else {
@@ -377,6 +498,7 @@ impl App {
             },
             back_href,
             here: format!("/areas/{}?for={}", area.id, subject.id),
+            own: subject.id == self.me.id,
             rows,
         })
     }
@@ -405,7 +527,7 @@ impl App {
             .filter(|g| !g.types.is_empty())
             .collect();
         html(LogPickPage {
-            chrome: self.chrome("Log", None),
+            chrome: self.chrome("Log", None, if own { "/log" } else { "/members" }),
             heading: if own {
                 "What did you do?".into()
             } else {
@@ -461,7 +583,7 @@ impl App {
             None => String::new(),
         };
         html(LogFormPage {
-            chrome: self.chrome(&t.label, None),
+            chrome: self.chrome(&t.label, None, if own { "/log" } else { "/members" }),
             heading: if own {
                 t.label.clone()
             } else {
@@ -479,10 +601,19 @@ impl App {
             hint,
             request_key: uuid::Uuid::new_v4().to_string(),
             back_href: format!("/log?for={}", subject.id),
+            show_reflection: own,
         })
     }
 
-    async fn log(&self, for_id: &str, type_id: &str, value: &str, date: &str, request_key: &str) -> Result<Response> {
+    async fn log(
+        &self,
+        for_id: &str,
+        type_id: &str,
+        value: &str,
+        date: &str,
+        request_key: &str,
+        reflection: &str,
+    ) -> Result<Response> {
         let Some(subject) = self.subject(for_id) else {
             return not_found();
         };
@@ -550,7 +681,9 @@ impl App {
             occurred_on: Some(occurred_on),
             recorded_at: self.now,
             requires_confirmation: t.needs_confirming,
-            note: None,
+            // Only a member logging for themselves can attach a reflection.
+            note: (subject.id == self.me.id && !reflection.trim().is_empty())
+                .then(|| reflection.trim().chars().take(1000).collect()),
             request_key: (!request_key.is_empty()).then(|| request_key.to_string()),
         };
         self.store.append(&event, 0).await?;
@@ -563,6 +696,17 @@ impl App {
     }
 
     async fn item_action(&self, item_id: &str, action: &str, note: Option<String>, back: &str) -> Result<Response> {
+        let events = self.store.events_for_item(item_id).await?;
+        let Some(item) = replay(&events).into_iter().next() else {
+            return not_found();
+        };
+        // "Delete" means withdraw while it waits, void once it counts; the log keeps both.
+        let deleting = action == "delete";
+        let action = match (action, item.state.is_waiting()) {
+            ("delete", true) => "withdraw",
+            ("delete", false) => "void",
+            (other, _) => other,
+        };
         let (action, kind) = match action {
             "confirm" => (Action::Confirm, EventKind::Confirmed),
             "chat" => (Action::Chat, EventKind::ChatRequested),
@@ -570,15 +714,12 @@ impl App {
             "void" => (Action::Void, EventKind::Voided),
             _ => return not_found(),
         };
-        let events = self.store.events_for_item(item_id).await?;
-        let Some(item) = replay(&events).into_iter().next() else {
-            return not_found();
-        };
         if !self.can(action, &item.subject_id, Some(&item)) {
             return not_found();
         }
         let note = match kind {
             EventKind::ChatRequested => Some(note.unwrap_or_else(|| "Let's chat about this one at CG.".into())),
+            EventKind::Voided if deleting => Some("Deleted".into()),
             EventKind::Voided => Some(note.unwrap_or_else(|| "Logged by mistake".into())),
             _ => None,
         };
@@ -588,6 +729,7 @@ impl App {
             .await?;
         let flash = match (appended, kind) {
             (Appended::Conflict, _) => "changed",
+            _ if deleting => "deleted",
             (_, EventKind::Confirmed) => "confirmed",
             (_, EventKind::ChatRequested) => "chat",
             (_, EventKind::Withdrawn) => "withdrawn",
@@ -693,6 +835,7 @@ fn message(status: u16, heading: &str, body: &str) -> Result<Response> {
         viewer_name: String::new(),
         dev_picker: false,
         flash: None,
+        tabs: Vec::new(),
     };
     Ok(html(MessagePage {
         chrome,
@@ -730,6 +873,7 @@ async fn dev_picker(store: &Store) -> Result<Response> {
         viewer_name: String::new(),
         dev_picker: false,
         flash: None,
+        tabs: Vec::new(),
     };
     html(DevPickPage {
         chrome,

@@ -51,6 +51,27 @@
   input, select, textarea { font:inherit; width:100%; padding:10px; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--ink); }
   details summary { cursor:pointer; color:var(--green); font-size:13px; }
   .foot { font-size:12px; color:var(--muted); text-align:center; margin-top:20px; }
+  .foot a { color:var(--muted); }
+  nav.tabs { display:flex; gap:2px; border-bottom:1px solid var(--line); margin:0 -4px 16px; position:sticky; top:0; background:var(--paper); z-index:5; }
+  nav.tabs a { flex:1; text-align:center; padding:11px 4px; font-size:14px; color:var(--muted); text-decoration:none; border-bottom:2px solid transparent; }
+  nav.tabs a.on { color:var(--green); border-color:var(--green); font-weight:600; }
+  .overview { width:100%; border-collapse:collapse; margin-bottom:14px; background:#fff; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .overview td { padding:7px 10px; border-bottom:1px solid var(--line); font-size:13px; }
+  .overview tr:last-child td { border-bottom:0; }
+  .overview a { color:var(--ink); text-decoration:none; }
+  .overview .cells { display:flex; gap:4px; justify-content:flex-end; }
+  .overview .cell { width:18px; height:12px; border-radius:3px; background:var(--line); }
+  .overview .cell.on { background:var(--green); }
+  .overview .txt { text-align:right; color:var(--green); font-weight:600; }
+  .verse { font-family:Georgia, serif; font-style:italic; font-size:13px; color:var(--muted); margin:4px 0 2px; }
+  .reflection { font-size:13px; background:var(--green-soft); border-radius:8px; padding:6px 8px; margin-top:6px; }
+  details.area { border:1px solid var(--line); border-radius:12px; background:#fff; margin-bottom:8px; }
+  details.area > summary { list-style:none; padding:13px 14px; font-family:Georgia, serif; font-weight:600; font-size:16px; color:var(--ink); display:flex; justify-content:space-between; }
+  details.area > summary::after { content:"▾"; color:var(--muted); }
+  details.area[open] > summary::after { content:"▴"; }
+  details.area .pick { padding:0 10px 6px; }
+  .guide h2 { margin-top:22px; }
+  .guide li { margin-bottom:6px; }
   /* Feedback: every tap shows something straight away. */
   html { -webkit-tap-highlight-color: transparent; }
   a, button, summary { touch-action: manipulation; }
@@ -72,9 +93,10 @@
 <div id="busy" aria-hidden="true"></div>
 <main class="app">
 {% if chrome.dev_picker %}<div class="dev"><span>Dev preview · signed in as {{ chrome.viewer_name }}</span><a href="/dev/as">switch person</a></div>{% endif %}
+{% if !chrome.tabs.is_empty() %}<nav class="tabs">{% for t in chrome.tabs %}<a href="{{ t.href }}"{% if t.active %} class="on" aria-current="page"{% endif %}>{{ t.label }}</a>{% endfor %}</nav>{% endif %}
 {% if let Some(flash) = chrome.flash %}<div class="flash" role="status">{{ flash }}</div>{% endif %}
 {% block content %}{% endblock %}
-<p class="foot">A tool for discipleship, not a competition or a measure of faith. Only you and your CGL can see your journey.</p>
+<p class="foot">A tool for discipleship, not a competition or a measure of faith. Only you and your CGL can see your journey.{% if !chrome.tabs.is_empty() %} · <a href="/guide">Guide</a>{% endif %}</p>
 </main>
 <script>
   // Progressive enhancement: pages work without this; it only shows that a tap registered.

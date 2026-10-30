@@ -114,6 +114,33 @@ hand on phones.
 *   **The dev seed** is `seeds/dev.sql` (applied with `wrangler d1 execute`),
     not a migration, so it can never reach production.
 
+## Revision 1 – feedback round (2026-10-30)
+
+From `work/feedback/2026-10-30-dev-preview.md`. The reviewers used the
+clickable prototype and preferred its structure.
+
+*   **Tabs are back** (this reverses spec goals 2–3, "one home screen"):
+    *   members: My journey · Log · My log
+    *   CGLs: To confirm · Members · My journey · My log
+*   **Welcome guide** at `/guide`, adapted from Bryan's prototype with the
+    disclaimer. It opens on first visit (`seen_guide` cookie) and is always
+    linked in the footer. It doesn't use the term "BA" until its meaning is
+    settled.
+*   **Overview grid** at the top of every journey: one row per area, four
+    stage cells, or a short value (months given, PnP count, baptised).
+*   **Grounding verses** from Bryan's prototype on every area card, marked as
+    proposed (domain Q9).
+*   **Log page**: one collapsible drop-down per area, stacked.
+*   **Delete**: one action on My log and on a member's own area pages. It's a
+    withdraw event while the item waits and a void once it counts. Deleted
+    entries leave My log; area history keeps them crossed out.
+*   **Reflection**: an optional note when a member logs for themselves,
+    stored as the note on the `submitted` event (`Item.reflection`). Only that
+    member sees it; it's never shown to the CGL.
+*   **Smoke test**: 13 checks (adds guide, tabs, private reflections, delete).
+
+Waiting on others: `work/feedback/2026-10-30-discussion-points.md`.
+
 ## Open from slice 2
 
 *   **Lifetime milestones vs the cycle.** Every area counts only activities

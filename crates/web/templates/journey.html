@@ -3,10 +3,14 @@
 {% if let Some(back) = back_href %}<p><a href="{{ back }}">‹ Back</a></p>{% endif %}
 <h1>{{ heading }}</h1>
 <p class="sub">{{ subtitle }}</p>
-<p><a class="btn wide" href="{{ log_href }}">Log</a></p>
+<p><a class="btn wide" href="{{ log_href }}">Log something</a></p>
+<table class="overview" aria-label="Overview">
+{% for r in overview %}<tr><td><a href="{{ r.href }}">{{ r.name }}</a></td><td>{% if let Some(t) = r.text %}<div class="txt">{{ t }}</div>{% else %}<div class="cells">{% for on in r.dots %}<span class="cell{% if *on %} on{% endif %}"></span>{% endfor %}</div>{% endif %}</td></tr>
+{% endfor %}</table>
 {% for c in cards %}
 <a class="card" href="{{ c.href }}">
   <div class="card-h"><h3>{{ c.name }}</h3>{% if c.note.is_some() %}<span class="tag">being finalised</span>{% endif %}</div>
+  {% if let Some(v) = c.verse %}<div class="verse">{{ v }}</div>{% endif %}
   {% if !c.dots.is_empty() %}
   <div class="path">{% for on in c.dots %}{% if !loop.first %}<span class="seg{% if *on %} on{% endif %}"></span>{% endif %}<span class="dot{% if *on %} on{% endif %}"></span>{% endfor %}</div>
   {% endif %}

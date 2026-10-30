@@ -27,3 +27,14 @@ pub fn chosen_person(req: &Request) -> Option<String> {
 pub fn set_cookie(person_id: &str) -> String {
     format!("{COOKIE}={person_id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000")
 }
+
+/// Set once the person has seen the welcome guide, so it only opens automatically once.
+pub const SEEN_GUIDE_COOKIE: &str = "seen_guide=1; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000";
+
+pub fn seen_guide(req: &Request) -> bool {
+    req.headers()
+        .get("Cookie")
+        .ok()
+        .flatten()
+        .is_some_and(|c| c.split(';').any(|kv| kv.trim() == "seen_guide=1"))
+}

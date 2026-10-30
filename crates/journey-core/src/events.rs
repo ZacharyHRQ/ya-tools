@@ -41,7 +41,7 @@ pub struct Event {
     pub recorded_at: OffsetDateTime,
     /// `Submitted` only: copied from the catalogue when logged.
     pub requires_confirmation: bool,
-    /// `ChatRequested` and `Voided` only.
+    /// `Submitted`: the member's reflection. `ChatRequested` / `Voided`: the note.
     pub note: Option<String>,
     /// Stops a double-tap from logging twice.
     pub request_key: Option<String>,
@@ -97,6 +97,8 @@ pub struct Item {
     pub confirmed_by: Option<String>,
     pub chat_note: Option<Note>,
     pub voided: Option<Note>,
+    /// The member's own reflection, written when logging. Only the member sees it.
+    pub reflection: Option<String>,
 }
 
 /// A move the state diagram doesn't allow (e.g. confirming a withdrawn item).
@@ -168,5 +170,6 @@ fn submitted_item(e: &Event) -> Option<Item> {
         confirmed_by: None,
         chat_note: None,
         voided: None,
+        reflection: e.note.clone(),
     })
 }

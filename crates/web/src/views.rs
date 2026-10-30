@@ -4,17 +4,36 @@ use askama::Template;
 use journey_core::{AreaView, Catalogue, Item, ItemState};
 use time::Date;
 
-/// Shared page chrome: dev picker bar, flash message, viewer.
+/// Shared page chrome: dev picker bar, tabs, flash message, viewer.
 pub struct Chrome {
     pub title: String,
     pub viewer_name: String,
     pub dev_picker: bool,
     pub flash: Option<String>,
+    /// Tabs at the top; empty on pages outside the app (picker, errors, first-visit guide).
+    pub tabs: Vec<Tab>,
+}
+
+pub struct Tab {
+    pub label: &'static str,
+    pub href: &'static str,
+    pub active: bool,
+}
+
+/// One row of the overview grid at the top of a journey.
+pub struct OverviewRow {
+    pub href: String,
+    pub name: String,
+    /// Stage dots; empty for areas shown as text instead.
+    pub dots: Vec<bool>,
+    /// For areas without stages, e.g. "5 PnP", "3 months", "Baptised".
+    pub text: Option<String>,
 }
 
 pub struct Card {
     pub href: String,
     pub name: String,
+    pub verse: Option<String>,
     pub note: Option<String>,
     /// Stage dots (filled = reached); empty for areas without stages.
     pub dots: Vec<bool>,
@@ -34,6 +53,7 @@ pub struct JourneyPage {
     pub subtitle: String,
     pub log_href: String,
     pub back_href: Option<String>,
+    pub overview: Vec<OverviewRow>,
     pub cards: Vec<Card>,
 }
 
@@ -64,6 +84,12 @@ pub struct CglHomePage {
     pub chrome: Chrome,
     pub first_name: String,
     pub groups: Vec<QueueGroup>,
+}
+
+#[derive(Template)]
+#[template(path = "members.html")]
+pub struct MembersPage {
+    pub chrome: Chrome,
     pub members: Vec<MemberRow>,
 }
 
@@ -74,9 +100,39 @@ pub struct EntryRow {
     pub chip: String,
     pub chip_class: &'static str,
     pub note: Option<String>,
+    /// The member's own reflection; only set when the viewer is that member.
+    pub reflection: Option<String>,
     pub struck: bool,
     pub can_withdraw: bool,
     pub can_void: bool,
+}
+
+/// One entry on "My log": everything the member logged, newest first.
+pub struct MyLogRow {
+    pub id: String,
+    pub area: String,
+    pub what: String,
+    pub meta: String,
+    pub chip: String,
+    pub chip_class: &'static str,
+    pub note: Option<String>,
+    pub reflection: Option<String>,
+    pub can_delete: bool,
+}
+
+#[derive(Template)]
+#[template(path = "mylog.html")]
+pub struct MyLogPage {
+    pub chrome: Chrome,
+    pub rows: Vec<MyLogRow>,
+}
+
+#[derive(Template)]
+#[template(path = "guide.html")]
+pub struct GuidePage {
+    pub chrome: Chrome,
+    /// First visit: show "Start my journey" instead of the normal page.
+    pub first_visit: bool,
 }
 
 #[derive(Template)]
@@ -86,6 +142,8 @@ pub struct AreaPage {
     pub title: String,
     pub back_href: String,
     pub here: String,
+    /// The viewer is looking at their own entries (gets "Delete").
+    pub own: bool,
     pub rows: Vec<EntryRow>,
 }
 
@@ -121,6 +179,8 @@ pub struct LogFormPage {
     pub hint: String,
     pub request_key: String,
     pub back_href: String,
+    /// Members logging for themselves can add a private reflection.
+    pub show_reflection: bool,
 }
 
 #[derive(Template)]
@@ -160,6 +220,7 @@ pub fn flash_text(code: &str) -> Option<String> {
             "chat" => "Note saved. The item stays open until you confirm it.",
             "withdrawn" => "Withdrawn. You can log it again any time.",
             "voided" => "Removed. A record that it was removed is kept.",
+            "deleted" => "Deleted. Your journey has been updated.",
             "changed" => "This item had already changed, so nothing was done.",
             _ => return None,
         }
@@ -181,6 +242,7 @@ pub fn describe(cat: &Catalogue, item: &Item) -> String {
 pub struct CardHead {
     pub href: String,
     pub name: String,
+    pub verse: Option<String>,
     pub note: Option<String>,
     pub waiting: Option<String>,
 }
@@ -197,6 +259,11 @@ pub fn card(head: CardHead, view: AreaView, months_in_cycle: &[(i32, u8)]) -> Ca
     let mut card = Card {
         href: head.href,
         name: head.name,
+        // Catalogue verses read "text — reference": quote only the text.
+        verse: head.verse.map(|v| match v.split_once(" — ") {
+            Some((text, reference)) => format!("“{text}” — {reference}"),
+            None => format!("“{v}”"),
+        }),
         note: head.note,
         dots: Vec::new(),
         headline: String::new(),
@@ -253,5 +320,31 @@ pub fn chip(state: ItemState, cgl_first_name: &str) -> (String, &'static str) {
         ItemState::LetsChat => ("Let's chat".into(), "wait"),
         ItemState::Withdrawn => ("Withdrawn".into(), "gone"),
         ItemState::Voided => ("Removed".into(), "gone"),
+    }
+}
+
+/// The overview grid row for a card already built.
+pub fn overview_row(card: &Card) -> OverviewRow {
+    let text = if !card.dots.is_empty() {
+        None
+    } else if !card.months.is_empty() {
+        let n = card.months.iter().filter(|(_, given)| *given).count();
+        Some(if n == 1 {
+            "1 month".to_string()
+        } else {
+            format!("{n} months")
+        })
+    } else {
+        // "PnP attended this cycle: 5" -> "5 PnP"; "Baptised" stays.
+        Some(match card.headline.rsplit_once(": ") {
+            Some((label, n)) => format!("{n} {}", label.split_whitespace().next().unwrap_or("")),
+            None => card.headline.clone(),
+        })
+    };
+    OverviewRow {
+        href: card.href.clone(),
+        name: card.name.clone(),
+        dots: card.dots.clone(),
+        text,
     }
 }

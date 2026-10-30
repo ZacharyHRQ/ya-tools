@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block content %}
+<article class="guide">
+<h1>Welcome to your journey</h1>
+<p class="sub">A tool for the journey, not a scoreboard.</p>
+<p>This tracker is here to help you grow in your walk with God, one small step at a time, alongside your Cell Group Leader and your CG. Everyone's journey is their own, so nobody is compared with anyone else.</p>
+<p class="verse">“As iron sharpens iron, so one person sharpens another.” — Proverbs 27:17</p>
+
+<h2>How to use it</h2>
+<ol>
+  <li><strong>Log</strong> what you've done: a PnP you attended, a verse you memorised, a month you gave. It takes three taps.</li>
+  <li>A few milestones, like memory verses, are <strong>shared with your CGL</strong> before they count. Usually you'll do this together at CG.</li>
+  <li>Each area shows <strong>where you are</strong> and your <strong>next step</strong>. Your stage in each area comes from what you've logged.</li>
+  <li>Add a <strong>reflection</strong> when you log, if you'd like. Only you can see it.</li>
+  <li>Logged something by mistake? Open <strong>My log</strong> and delete it.</li>
+</ol>
+
+<h2>The four stages</h2>
+<ol>
+  <li><strong>Starting out</strong></li>
+  <li><strong>Growing in devotion</strong></li>
+  <li><strong>Expanding your reach</strong></li>
+  <li><strong>Becoming a multiplying disciple</strong></li>
+</ol>
+<p class="muted">Stages are points on a road, not ranks. Some areas are still being finalised and are marked as such.</p>
+
+<h2>Before you begin</h2>
+<p>Please update honestly. Milestones are markers of growth, not measures of worth. God's love for you doesn't change with your stage. Your progress is visible only to you and your Cell Group Leader, for the purpose of care and accountability.</p>
+</article>
+{% if first_visit %}<p><a class="btn wide" href="/guide/start">Start my journey</a></p>{% else %}<p><a href="/">‹ Back to the app</a></p>{% endif %}
+{% endblock %}

@@ -18,16 +18,16 @@ See **Q1**.
 
 | # | Category | Grounding verse | Meaning (1–2 lines) | Verifiable? | Pro-rated? |
 |---|---|---|---|---|---|
-| 1 | Growing in Word | TBD | TBD | **Yes** (gospels read, verses memorised – per brief) | |
-| 2 | Membership | TBD | TBD | TBD | |
-| 3 | Giving | TBD | TBD | **No** *(proposed)* | **No** *(proposed)* |
-| 4 | Serving | TBD | TBD | TBD | |
-| 5 | Mentoring | TBD | TBD | TBD | |
-| 6 | Prayer | TBD | TBD | TBD | **Yes** |
-| 7 | Equipping | TBD | TBD | TBD | |
-| 8 | Missions | TBD | TBD | TBD | |
-| 9 | Good Works | TBD | TBD | TBD | |
-| 10 | Evangelism | TBD | TBD | TBD | |
+| 1 | Growing in Word | Psalm 119:105 *(proposed)* | TBD | **Yes** (gospels read, verses memorised – per brief) | |
+| 2 | Membership | Romans 12:5 *(proposed)* | TBD | TBD | |
+| 3 | Giving | 2 Corinthians 9:7 *(proposed)* | TBD | **No** *(proposed)* | **No** *(proposed)* |
+| 4 | Serving | Galatians 5:13 *(proposed)* | TBD | TBD | |
+| 5 | Mentoring | 2 Timothy 2:2 *(proposed)* | TBD | TBD | |
+| 6 | Prayer | Colossians 4:2 *(proposed)* | TBD | TBD | **Yes** |
+| 7 | Equipping | Ephesians 4:12 *(proposed)* | TBD | TBD | |
+| 8 | Missions | Matthew 28:19 *(proposed)* | TBD | TBD | |
+| 9 | Good Works | Matthew 5:16 *(proposed)* | TBD | TBD | |
+| 10 | Evangelism | 1 Peter 3:15 *(proposed)* | TBD | TBD | |
 
 Meeting notes say Good Works, Prayer and Serving were *added* from the Brighton
 Journey. The sources give no verses. Feedback asks that "each category have
@@ -174,3 +174,4 @@ Add real examples agreed by a CGL. These become the first unit tests.
 | 2026-10-27 | **Proposed:** "tier" renamed to "stage" everywhere (a stage is a point on a road, not a rank). Source files keep "tier". Proposed by the developer | — (pending owner) |
 | 2026-10-27 | **Proposed:** §3 replaced approve/reject with no-hard-reject event states (submitted, confirmed, chat_requested, withdrawn, voided); confirmation flag stored per item at log time. From intent 004 | — (pending owner) |
 | 2026-10-28 | **Proposed:** Giving has no stages: logged as months given, no amounts or percentages, not pro-rated, not confirmed; Q5 closed. Pro-rating and stage drop apply to Prayer only. Stage rule kinds documented in §2. "Areas to improve" → "areas to grow". From design 004 | — (pending owner) |
+| 2026-10-30 | **Proposed:** grounding verses for all 10 categories, taken from Bryan's prototype (Q9). | — (pending owner) |

@@ -18,15 +18,15 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 ok() { PASS=$((PASS + 1)); echo "ok - $*"; }
 
 # get <person> <path>  -> body on stdout
-get() { curl -sS -H "Cookie: dev_person=$1" "$BASE$2"; }
+get() { curl -sS -H "Cookie: dev_person=$1; seen_guide=1" "$BASE$2"; }
 # status <person> <path> -> HTTP status
-status() { curl -sS -o /dev/null -w '%{http_code}' -H "Cookie: dev_person=$1" "$BASE$2"; }
+status() { curl -sS -o /dev/null -w '%{http_code}' -H "Cookie: dev_person=$1; seen_guide=1" "$BASE$2"; }
 # post <person> <path> <form...> -> "status location"
 post() {
   local who=$1 path=$2; shift 2
   local args=()
   for f in "$@"; do args+=(--data-urlencode "$f"); done
-  curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' -H "Cookie: dev_person=$who" "${args[@]}" "$BASE$path"
+  curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' -H "Cookie: dev_person=$who; seen_guide=1" "${args[@]}" "$BASE$path"
 }
 expect_contains() { grep -qF -- "$2" <<<"$1" || fail "$3 (expected to find: $2)"; }
 expect_missing() { ! grep -qF -- "$2" <<<"$1" || fail "$3 (did not expect: $2)"; }
@@ -60,7 +60,7 @@ expect_contains "$home" "$verse" "CUJ2 verse in Grace's To confirm"
 ok "CUJ2 verse waits and appears in the CGL's queue"
 
 # CUJ 3: CGL confirms
-id=$(item_id "$(get grace /)" "$verse" confirm)
+id=$(item_id "$(get grace /)" "$verse" confirm || true)
 [[ -n "$id" ]] || fail "CUJ3 could not find the confirm form"
 r=$(post grace "/items/$id/confirm" back=/)
 [[ "$r" == 303*"m=confirmed" ]] || fail "CUJ3 confirm: $r"
@@ -90,12 +90,12 @@ ok "CUJ4 giving logs once per month"
 key5="k$RANDOM$RANDOM"
 post priya /log for=priya type=gw_event "date=$TODAY" "request_key=$key5" >/dev/null
 page=$(get priya /areas/goodworks?for=priya)
-id5=$(grep -o '/items/[^/]*/void' <<<"$page" | head -1 | cut -d/ -f3)
-[[ -n "$id5" ]] || fail "CUJ5 no remove form"
-r=$(post priya "/items/$id5/void" "note=logged twice" "back=/areas/goodworks?for=priya")
-[[ "$r" == 303*"m=voided" ]] || fail "CUJ5 void: $r"
-expect_contains "$(get priya /areas/goodworks?for=priya)" "removed by Priya: logged twice" "CUJ5 history keeps it"
-ok "CUJ5 remove keeps a crossed-out record"
+id5=$(grep -o '/items/[^/]*/delete' <<<"$page" | head -1 | cut -d/ -f3 || true)
+[[ -n "$id5" ]] || fail "CUJ5 no Delete on the member's own area page"
+r=$(post priya "/items/$id5/delete" "back=/areas/goodworks?for=priya")
+[[ "$r" == 303*"m=deleted" ]] || fail "CUJ5 delete: $r"
+expect_contains "$(get priya /areas/goodworks?for=priya)" "removed by Priya: Deleted" "CUJ5 history keeps it"
+ok "CUJ5 delete keeps a crossed-out record in the area history"
 
 # CUJ 6: CGL logs on a member's behalf
 r=$(post grace /log for=marcus type=bc_project "date=$TODAY" "request_key=k$RANDOM$RANDOM")
@@ -113,5 +113,29 @@ r=$(post samuel /log for=daniel type=pnp "date=$TODAY" "request_key=k$RANDOM$RAN
 [[ "$(status grace /areas/giving?for=daniel)" == "404" ]] || fail "CUJ7 CGL reading Giving while it's private"
 expect_missing "$(get grace /members/daniel)" ">Giving<" "CUJ7 CGL sees no Giving card"
 ok "CUJ7 other people get 404, and Giving stays private"
+
+# Revision 1 (feedback 2026-10-30): guide, tabs, reflections, delete
+first=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' -H "Cookie: dev_person=daniel" "$BASE/")
+[[ "$first" == 303*"/guide?first=1" ]] || fail "first visit should open the guide: $first"
+expect_contains "$(get daniel /guide)" "Before you begin" "guide shows the disclaimer"
+ok "first visit opens the welcome guide"
+
+expect_contains "$(get daniel /)" ">My log<" "member tabs"
+expect_missing "$(get daniel /)" ">To confirm<" "members never get CGL tabs"
+expect_contains "$(get grace /)" ">Members<" "CGL tabs"
+ok "tabs match the role"
+
+thought="Grateful for this verse $RANDOM"
+post daniel /log for=daniel type=book value=Ruth "date=$TODAY" "reflection=$thought" "request_key=k$RANDOM$RANDOM" >/dev/null
+expect_contains "$(get daniel /mylog)" "$thought" "member sees own reflection"
+expect_missing "$(get grace /areas/word?for=daniel)" "$thought" "CGL must not see a reflection"
+ok "reflections are private to the member"
+
+idd=$(item_id "$(get daniel /mylog)" "Read a book of the Bible – Ruth" delete || true)
+[[ -n "$idd" ]] || fail "no Delete on My log"
+r=$(post daniel "/items/$idd/delete" back=/mylog)
+[[ "$r" == 303*"m=deleted" ]] || fail "delete: $r"
+expect_missing "$(get daniel /mylog)" "$thought" "deleted entry leaves My log"
+ok "Delete removes an entry from My log"
 
 echo "all $PASS checks passed"
