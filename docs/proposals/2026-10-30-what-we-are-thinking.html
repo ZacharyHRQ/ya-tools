@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Milestone Tracker – what we're thinking</title>
+<style>
+  :root {
+    --ink:#1f2a24; --paper:#fbfaf6; --card:#ffffff; --muted:#6b6f69; --line:#e4e0d6;
+    --green:#2f5d50; --green-soft:#e8f0ec; --amber:#7a5c14; --amber-soft:#f6efdc;
+    --s1:#d7ebde; --s2:#8cc4a1; --s3:#3f8f66; --s4:#1b4d38;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#ece8df; color:var(--ink); font:15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .page { width:1200px; margin:0 auto; padding:48px 48px 40px; background:var(--paper); }
+  h1, h2, h3 { font-family:Georgia, "Times New Roman", serif; font-weight:600; margin:0; }
+  header { display:flex; justify-content:space-between; align-items:flex-end; border-bottom:1px solid var(--line); padding-bottom:22px; margin-bottom:28px; }
+  header h1 { font-size:36px; }
+  header p { margin:6px 0 0; color:var(--muted); font-size:16px; max-width:640px; }
+  .stamp { text-align:right; color:var(--muted); font-size:13px; }
+  .stamp b { display:block; color:var(--green); font-size:15px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:22px; }
+  .wide { grid-column:1 / -1; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px 24px; display:flex; flex-direction:column; gap:12px; }
+  .num { display:inline-flex; width:26px; height:26px; border-radius:50%; background:var(--green); color:#fff; font-size:13px; font-weight:600; align-items:center; justify-content:center; margin-right:10px; flex:none; }
+  .title { display:flex; align-items:center; }
+  section h2 { font-size:21px; }
+  .lead { color:var(--muted); margin:0; }
+  .ask { margin-top:auto; background:var(--amber-soft); color:var(--amber); border-radius:10px; padding:10px 12px; font-size:14px; }
+  .ask b { color:#5c440c; }
+  .mock { background:var(--paper); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .mock .label { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; margin-bottom:6px; }
+  .row2 { display:grid; grid-template-columns:1.35fr 1fr; gap:16px; }
+
+  /* stacked bars */
+  .bars { display:flex; flex-direction:column; gap:7px; }
+  .bar { display:grid; grid-template-columns:100px 1fr; align-items:center; gap:10px; font-size:13px; }
+  .track { display:flex; gap:2px; height:22px; }
+  .seg { display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:600; border-radius:0; }
+  .seg:first-child { border-radius:4px 0 0 4px; } .seg:last-child { border-radius:0 4px 4px 0; }
+  .s0 { background:repeating-linear-gradient(135deg, #fff 0 4px, #e9e5db 4px 6px); border:1px solid #d9d4c8; color:var(--muted); }
+  .s1 { background:var(--s1); color:var(--ink); } .s2 { background:var(--s2); color:var(--ink); }
+  .s3 { background:var(--s3); color:#fff; } .s4 { background:var(--s4); color:#fff; }
+  .legend { display:flex; flex-wrap:wrap; gap:12px; font-size:12px; color:var(--muted); margin-top:8px; }
+  .legend i { display:inline-block; width:14px; height:10px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
+  .chip { font-size:12px; border-radius:999px; padding:3px 10px; background:var(--green-soft); color:var(--green); font-weight:600; }
+  .chip.soft { background:var(--amber-soft); color:var(--amber); }
+  .trend { display:flex; align-items:flex-end; gap:8px; height:96px; padding-top:6px; border-bottom:1px solid var(--line); }
+  .tcol { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:4px; height:100%; font-size:11px; color:var(--muted); }
+  .tcol div { width:100%; background:var(--s3); border-radius:4px 4px 0 0; }
+  .tlabels { display:flex; gap:8px; font-size:11px; color:var(--muted); margin-top:4px; }
+  .tlabels span { flex:1; text-align:center; }
+  .note { font-size:12px; color:var(--muted); }
+
+  /* member focus card */
+  .focus { border-radius:12px; padding:16px; background:linear-gradient(135deg, #2f5d50, #3f7a68); color:#fff; }
+  .focus h3 { font-size:18px; margin-bottom:6px; }
+  .focus p { margin:0; opacity:.92; }
+
+  /* compare */
+  .compare { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .no, .yes { border-radius:12px; padding:12px; border:1px solid var(--line); position:relative; }
+  .no { background:#faf6f4; } .yes { background:var(--green-soft); }
+  .verdict { font-size:12px; font-weight:700; margin-bottom:6px; }
+  .no .verdict { color:#8a3b2a; } .yes .verdict { color:var(--green); }
+  .scatter { position:relative; height:90px; border-left:1px solid #cfc9bd; border-bottom:1px solid #cfc9bd; }
+  .scatter span { position:absolute; width:9px; height:9px; border-radius:50%; background:#9a9f98; }
+  .scatter span.me { background:#b04a35; }
+
+  /* select */
+  .select { border:1px solid var(--line); border-radius:10px; background:#fff; overflow:hidden; }
+  .select div { padding:8px 12px; border-bottom:1px solid var(--line); font-size:14px; }
+  .select div:last-child { border-bottom:0; }
+  .select .on { background:var(--green-soft); color:var(--green); font-weight:600; }
+  .ladder { display:flex; flex-direction:column; gap:6px; font-size:13px; }
+  .ladder div { display:flex; gap:10px; align-items:center; }
+  .ladder b { width:62px; flex:none; color:var(--green); }
+
+  /* area card */
+  .area { background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .area h3 { font-size:16px; }
+  .verse { font-family:Georgia, serif; font-style:italic; font-size:13px; color:var(--muted); margin:4px 0 8px; }
+  .path { display:flex; align-items:center; margin:6px 0; }
+  .dot { width:14px; height:14px; border-radius:50%; border:2px solid var(--green); background:#fff; flex:none; }
+  .dot.on { background:var(--green); }
+  .seg2 { flex:1; height:2px; background:var(--line); } .seg2.on { background:var(--green); }
+  .headline { font-size:14px; font-weight:600; color:var(--green); }
+  .small { font-size:13px; color:var(--muted); }
+  .verses { columns:2; font-size:12.5px; color:var(--muted); column-gap:18px; }
+  .verses div { break-inside:avoid; margin-bottom:2px; }
+  .verses b { color:var(--ink); font-weight:600; }
+
+  /* stages */
+  .stages { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; }
+  .stage { background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:10px; font-size:13px; }
+  .stage b { display:block; font-family:Georgia, serif; font-size:14px; margin-bottom:4px; }
+  .stage em { font-style:normal; color:var(--muted); font-size:12px; }
+
+  /* overview grid */
+  table.ov { width:100%; border-collapse:collapse; font-size:13px; background:#fff; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  table.ov td { padding:5px 10px; border-bottom:1px solid var(--line); }
+  table.ov tr:last-child td { border-bottom:0; }
+  .cells { display:flex; gap:4px; justify-content:flex-end; }
+  .cell { width:18px; height:11px; border-radius:3px; background:var(--line); } .cell.on { background:var(--green); }
+  .txt { text-align:right; color:var(--green); font-weight:600; }
+  .badge { display:inline-block; font-family:Georgia, serif; font-size:20px; padding:8px 14px; border-radius:10px; background:#2f5d50; color:#fff; text-decoration:line-through; text-decoration-color:#e7a08f; text-decoration-thickness:3px; }
+
+  /* lifetime */
+  .lt { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .lt div { border-radius:10px; padding:10px 12px; font-size:13px; }
+  .lt .once { background:var(--green-soft); } .lt .cycle { background:var(--paper); border:1px solid var(--line); }
+  .lt b { display:block; margin-bottom:4px; }
+  .lt ul { margin:0; padding-left:18px; }
+
+  /* form */
+  .field label { display:block; font-size:12px; color:var(--muted); margin:8px 0 4px; }
+  .input { border:1px solid var(--line); border-radius:10px; background:#fff; padding:9px 11px; font-size:14px; color:var(--muted); }
+  .lock { font-size:12px; color:var(--green); margin-top:6px; }
+
+  /* plan */
+  .plan div { display:flex; gap:10px; align-items:flex-start; padding:7px 0; border-bottom:1px solid var(--line); font-size:14px; }
+  .plan div:last-child { border-bottom:0; }
+  .box { width:16px; height:16px; border:2px solid var(--green); border-radius:4px; flex:none; margin-top:2px; }
+  .box.done { background:var(--green); }
+
+  footer { margin-top:22px; }
+  .also-sec ul { margin:0; padding-left:18px; } .also-sec li { margin-bottom:6px; }
+  footer .also { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px 22px; }
+  footer h3 { font-size:17px; margin-bottom:8px; }
+  footer ul { margin:0; padding-left:18px; }
+  footer li { margin-bottom:4px; }
+  .principle { border-radius:16px; padding:18px 22px; background:var(--green); color:#fff; }
+  .principle p { margin:6px 0 0; opacity:.92; }
+</style>
+</head>
+<body>
+<div class="page">
+
+<header>
+  <div>
+    <h1>Milestone Tracker – what we're thinking</h1>
+    <p>Ideas shaped by your feedback. Nothing here is final. Each idea ends with a question we'd love your view on.</p>
+  </div>
+  <div class="stamp"><b>For discussion</b>30 October 2026</div>
+</header>
+
+<div class="grid">
+
+  <!-- 1 CG overview -->
+  <section class="wide">
+    <div class="title"><span class="num">1</span><h2>See how our CG is growing, together</h2></div>
+    <p class="lead">For CGLs: a picture of the whole group, with no names, to help plan and shepherd. Sample data for a CG of 14.</p>
+    <div class="row2">
+      <div class="mock">
+        <div class="label">Where the group is, by area</div>
+        <div class="bars">
+          <div class="bar"><span>Word</span><div class="track"><div class="seg s0" style="flex:2"></div><div class="seg s1" style="flex:4">4</div><div class="seg s2" style="flex:5">5</div><div class="seg s3" style="flex:2"></div><div class="seg s4" style="flex:1"></div></div></div>
+          <div class="bar"><span>Serving</span><div class="track"><div class="seg s0" style="flex:1"></div><div class="seg s1" style="flex:6">6</div><div class="seg s2" style="flex:5">5</div><div class="seg s3" style="flex:2"></div></div></div>
+          <div class="bar"><span>Mentoring</span><div class="track"><div class="seg s0" style="flex:3">3</div><div class="seg s1" style="flex:6">6</div><div class="seg s2" style="flex:3">3</div><div class="seg s3" style="flex:2"></div></div></div>
+          <div class="bar"><span>Equipping</span><div class="track"><div class="seg s0" style="flex:4">4</div><div class="seg s1" style="flex:6">6</div><div class="seg s2" style="flex:3">3</div><div class="seg s3" style="flex:1"></div></div></div>
+          <div class="bar"><span>Missions</span><div class="track"><div class="seg s0" style="flex:5">5</div><div class="seg s1" style="flex:4">4</div><div class="seg s2" style="flex:3">3</div><div class="seg s3" style="flex:2"></div></div></div>
+          <div class="bar"><span>Good Works</span><div class="track"><div class="seg s0" style="flex:2"></div><div class="seg s1" style="flex:5">5</div><div class="seg s2" style="flex:4">4</div><div class="seg s3" style="flex:2"></div><div class="seg s4" style="flex:1"></div></div></div>
+          <div class="bar"><span>Evangelism</span><div class="track"><div class="seg s0" style="flex:6">6</div><div class="seg s1" style="flex:5">5</div><div class="seg s2" style="flex:2"></div><div class="seg s3" style="flex:1"></div></div></div>
+        </div>
+        <div class="legend">
+          <span><i class="s0" style="border:1px solid #d9d4c8"></i>Not started yet</span>
+          <span><i class="s1"></i>Stage 1</span><span><i class="s2"></i>Stage 2</span><span><i class="s3"></i>Stage 3</span><span><i class="s4"></i>Stage 4</span>
+        </div>
+        <p class="note">Groups of fewer than 3 show no number, so nobody can be singled out.</p>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:12px">
+        <div class="mock">
+          <div class="label">This season</div>
+          <div class="small">Growing together in</div>
+          <div class="chips"><span class="chip">Word</span><span class="chip">Good Works</span></div>
+          <div class="small" style="margin-top:8px">Room to grow together</div>
+          <div class="chips"><span class="chip soft">Evangelism</span><span class="chip soft">Missions</span></div>
+        </div>
+        <div class="mock">
+          <div class="label">Steps logged by the CG each month</div>
+          <div class="trend">
+            <div class="tcol">18<div style="height:46%"></div></div>
+            <div class="tcol">24<div style="height:62%"></div></div>
+            <div class="tcol">21<div style="height:54%"></div></div>
+            <div class="tcol">30<div style="height:77%"></div></div>
+            <div class="tcol">37<div style="height:95%"></div></div>
+          </div>
+          <div class="tlabels"><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="ask"><b>Your view:</b> should members see a group picture too, or only CGLs? Does "room to grow together" feel better than "areas we lack"?</div>
+  </section>
+
+  <!-- 2 member focus -->
+  <section>
+    <div class="title"><span class="num">2</span><h2>What members would see</h2></div>
+    <p class="lead">If members see anything about the group, just a shared focus. No numbers, so nobody can place themselves or anyone else.</p>
+    <div class="focus">
+      <h3>This season in CG Hope</h3>
+      <p>We're growing in <b>Prayer</b> together. Let's grow together in <b>Evangelism</b> next.</p>
+    </div>
+    <div class="ask"><b>Your view:</b> helpful and encouraging, or would you rather see only your own journey?</div>
+  </section>
+
+  <!-- 3 not plotting people -->
+  <section>
+    <div class="title"><span class="num">3</span><h2>Why we're not plotting people</h2></div>
+    <p class="lead">A box plot or scatter turns every person into a dot. Even without names, we start looking for who's at the bottom.</p>
+    <div class="compare">
+      <div class="no">
+        <div class="verdict">✕ Each dot is a person</div>
+        <div class="scatter">
+          <span style="left:8%;bottom:20%"></span><span style="left:18%;bottom:55%"></span><span style="left:28%;bottom:35%"></span>
+          <span style="left:40%;bottom:70%"></span><span style="left:52%;bottom:45%"></span><span style="left:63%;bottom:80%"></span>
+          <span style="left:74%;bottom:60%"></span><span style="left:85%;bottom:30%"></span><span class="me" style="left:12%;bottom:6%"></span>
+        </div>
+        <p class="note" style="margin:6px 0 0">"Is that me down there?"</p>
+      </div>
+      <div class="yes">
+        <div class="verdict">✓ The group as a whole</div>
+        <div class="bars" style="gap:5px; margin-top:4px">
+          <div class="track" style="height:16px"><div class="seg s1" style="flex:5"></div><div class="seg s2" style="flex:5"></div><div class="seg s3" style="flex:3"></div><div class="seg s4" style="flex:1"></div></div>
+          <div class="track" style="height:16px"><div class="seg s0" style="flex:4"></div><div class="seg s1" style="flex:6"></div><div class="seg s2" style="flex:3"></div><div class="seg s3" style="flex:1"></div></div>
+          <div class="track" style="height:16px"><div class="seg s0" style="flex:6"></div><div class="seg s1" style="flex:5"></div><div class="seg s2" style="flex:2"></div><div class="seg s3" style="flex:1"></div></div>
+        </div>
+        <p class="note" style="margin:8px 0 0">Where the CG is, not who's behind.</p>
+      </div>
+    </div>
+    <div class="ask"><b>Your view:</b> does the group picture (idea 1) give CGLs what they need?</div>
+  </section>
+
+  <!-- 4 serving -->
+  <section>
+    <div class="title"><span class="num">4</span><h2>Serving: pick one place each time</h2></div>
+    <p class="lead">Log each place you served on its own. Your stage comes from the combination, so there are no confusing "CG + Zone" options.</p>
+    <div class="row2" style="grid-template-columns:1fr 1.2fr">
+      <div class="select">
+        <div>CG</div><div class="on">Zone</div><div>Ministry</div><div>Sunday Service</div>
+      </div>
+      <div class="ladder">
+        <div><b>Stage 1</b>Served in CG</div>
+        <div><b>Stage 2</b>CG + Zone</div>
+        <div><b>Stage 3</b>Zone + Ministry</div>
+        <div><b>Stage 4</b>Leading a ministry team</div>
+        <div class="note">Example only. The stages are for our pastor to decide.</div>
+      </div>
+    </div>
+    <div class="ask"><b>Your view:</b> are these the right places? Is "Ministry" the same as "Church"? What should each stage need?</div>
+  </section>
+
+  <!-- 5 verses -->
+  <section>
+    <div class="title"><span class="num">5</span><h2>A verse for every area</h2></div>
+    <p class="lead">Each area is grounded in Scripture, using the verses from Bryan's version.</p>
+    <div class="area">
+      <h3>Growing in Word</h3>
+      <div class="verse">"Your word is a lamp for my feet, a light on my path." – Psalm 119:105</div>
+      <div class="path"><span class="dot on"></span><span class="seg2 on"></span><span class="dot on"></span><span class="seg2"></span><span class="dot"></span><span class="seg2"></span><span class="dot"></span></div>
+      <div class="headline">Stage 2 · Growing in devotion</div>
+      <div class="small">Next step: read 2 more books of the Bible and memorise 6 verses</div>
+    </div>
+    <div class="verses">
+      <div><b>Membership</b> Romans 12:5</div><div><b>Giving</b> 2 Corinthians 9:7</div>
+      <div><b>Serving</b> Galatians 5:13</div><div><b>Mentoring</b> 2 Timothy 2:2</div>
+      <div><b>Prayer</b> Colossians 4:2</div><div><b>Equipping</b> Ephesians 4:12</div>
+      <div><b>Missions</b> Matthew 28:19</div><div><b>Good Works</b> Matthew 5:16</div>
+      <div><b>Evangelism</b> 1 Peter 3:15</div>
+    </div>
+    <div class="ask"><b>Your view:</b> keep these verses, or swap any?</div>
+  </section>
+
+  <!-- 6 stages describe steps -->
+  <section>
+    <div class="title"><span class="num">6</span><h2>Stages describe steps, not people</h2></div>
+    <p class="lead">Every area has the same four stages. They're points on a road, not ranks.</p>
+    <div class="stages">
+      <div class="stage"><b>1 · Starting out</b><em>CGL guide: new to faith</em></div>
+      <div class="stage"><b>2 · Growing in devotion</b><em>CGL guide: stable member</em></div>
+      <div class="stage"><b>3 · Expanding your reach</b><em>CGL guide: becoming Mob</em></div>
+      <div class="stage"><b>4 · Multiplying disciple</b><em>CGL guide: Mobs &amp; leader</em></div>
+    </div>
+    <p class="note" style="margin:0">We'd keep descriptions like "new convert" in a CGL guide rather than as labels on people.</p>
+    <div class="ask"><b>Your view:</b> agree? Are the descriptions right?</div>
+  </section>
+
+  <!-- 7 no single score -->
+  <section>
+    <div class="title"><span class="num">7</span><h2>No single score for a person</h2></div>
+    <p class="lead">Instead of one overall tier, you see every area at a glance. Growth isn't one number.</p>
+    <div class="row2" style="grid-template-columns:auto 1fr; align-items:center">
+      <div style="text-align:center"><span class="badge">Tier 1</span><div class="note" style="margin-top:6px">one overall number</div></div>
+      <table class="ov">
+        <tr><td>Growing in Word</td><td><div class="cells"><span class="cell on"></span><span class="cell on"></span><span class="cell"></span><span class="cell"></span></div></td></tr>
+        <tr><td>Membership</td><td><div class="txt">Baptised</div></td></tr>
+        <tr><td>Giving</td><td><div class="txt">9 months</div></td></tr>
+        <tr><td>Prayer</td><td><div class="txt">7 PnP</div></td></tr>
+        <tr><td>Good Works</td><td><div class="cells"><span class="cell on"></span><span class="cell"></span><span class="cell"></span><span class="cell"></span></div></td></tr>
+      </table>
+    </div>
+    <div class="ask"><b>Your view:</b> is the overview enough, or is a single stage useful for anything?</div>
+  </section>
+
+  <!-- 8 lifetime -->
+  <section>
+    <div class="title"><span class="num">8</span><h2>Milestones you've reached still count</h2></div>
+    <p class="lead">Some things happen once in a lifetime. Others we keep doing each year.</p>
+    <div class="lt">
+      <div class="once"><b>Count whenever they happened</b><ul><li>Baptised (even in 2019)</li><li>Begin modules</li><li>Gospels read, verses memorised</li><li>Missions trips</li></ul></div>
+      <div class="cycle"><b>Count fresh each year</b><ul><li>PnP attended</li><li>Months given</li><li>Good Works, Equipping lessons</li><li>Friends invited</li></ul></div>
+    </div>
+    <div class="ask"><b>Your view:</b> is this the right split?</div>
+  </section>
+
+  <!-- 9 privacy -->
+  <section>
+    <div class="title"><span class="num">9</span><h2>Your reflections stay yours</h2></div>
+    <p class="lead">When you log, you can add a reflection. Only you can see it. Giving is private to you too.</p>
+    <div class="mock field">
+      <div class="label">Memorised a verse</div>
+      <div class="input">Romans 12:1</div>
+      <label>Reflection (optional)</label>
+      <div class="input" style="min-height:52px">What is God showing you?</div>
+      <div class="lock">🔒 Only you can see this</div>
+    </div>
+    <div class="ask"><b>Your view:</b> should you be able to choose to share a reflection with your CGL?</div>
+  </section>
+
+  <!-- 10 plan -->
+  <section>
+    <div class="title"><span class="num">10</span><h2>Idea: your plan for the month</h2></div>
+    <p class="lead">Pick one to three next steps from your journey and talk them through with your CGL.</p>
+    <div class="mock plan">
+      <div class="label">November · my next steps</div>
+      <div><span class="box done"></span>Memorise Romans 12:1</div>
+      <div><span class="box"></span>Attend PnP on the first Friday</div>
+      <div><span class="box"></span>Invite a friend to CG</div>
+    </div>
+    <div class="ask"><b>Your view:</b> set by you, or with your CGL? Monthly or quarterly?</div>
+  </section>
+
+  <section class="also-sec">
+    <div class="title"><span class="num">+</span><h2>Also on the table</h2></div>
+    <ul>
+      <li>What "BA" stands for: <i>Biblical Accountability</i>, or the next stage after YA?</li>
+      <li>9 or 10 areas?</li>
+      <li>Which milestones your CGL confirms with you (today: gospels read and memory verses)</li>
+      <li>How Membership and Missions stages should work</li>
+    </ul>
+  </section>
+
+</div>
+
+<footer>
+  <div class="principle">
+    <h3>What guides every idea</h3>
+    <p>This is a tool for discipleship, not a competition or a measure of faith. Everyone's journey is their own, so nobody is compared with anyone else.</p>
+  </div>
+</footer>
+
+</div>
+</body>
+</html>
