@@ -9,6 +9,7 @@
 #   { all_of   = [ <rule>, ... ] }   { one_of = [ <rule>, ... ] }
 # A stage without `rule` is "still being defined"; no later stage may have a rule.
 # Activity type ids are permanent: retire them (retired = true), never delete or reuse.
+# weekly = true puts a type in the weekly check-in.
 
 giving_visible_to_cgl = false   # open question in design 004: default is member-only
 
@@ -204,8 +205,10 @@ field = { kind = "pick", options = ["Matthew", "Mark", "Luke", "John"] }
 
 [[activity_types]]
 id = "verse"
+weekly = true
 area = "word"
 label = "Memorised a verse"
+short_label = "Verse"
 progress_label = "verses"
 progress_label_one = "verse"
 needs_confirming = true
@@ -214,8 +217,10 @@ field = { kind = "text", placeholder = "e.g. Romans 12:1" }
 
 [[activity_types]]
 id = "book"
+weekly = true
 area = "word"
 label = "Read a book of the Bible"
+short_label = "Bible book"
 progress_label = "other books"
 progress_label_one = "other book"
 field = { kind = "text", placeholder = "e.g. Acts" }
@@ -227,14 +232,18 @@ label = "Baptised"
 
 [[activity_types]]
 id = "gave"
+weekly = true
 area = "giving"
 label = "I gave this month"
+short_label = "Gave this month"
 field = { kind = "month" }
 
 [[activity_types]]
 id = "served"
+weekly = true
 area = "serving"
 label = "Served"
+short_label = "Served"
 progress_label = "Served in"
 field = { kind = "pick", options = ["CG", "Zone", "Sunday Service"] }
 
@@ -256,14 +265,18 @@ field = { kind = "pick", options = ["Begin 1", "Begin 2", "Begin 3", "Begin 4"] 
 
 [[activity_types]]
 id = "pnp"
+weekly = true
 area = "prayer"
 label = "Attended PnP"
+short_label = "PnP"
 hint = "PnP: the church's prayer meeting."
 
 [[activity_types]]
 id = "lesson"
+weekly = true
 area = "equipping"
 label = "Attended an Equipping lesson"
+short_label = "Equipping"
 progress_label = "lessons attended"
 progress_label_one = "lesson attended"
 field = { kind = "text", placeholder = "e.g. Foundations" }
@@ -283,8 +296,10 @@ field = { kind = "text", placeholder = "e.g. Cambodia" }
 
 [[activity_types]]
 id = "gw_event"
+weekly = true
 area = "goodworks"
 label = "Volunteered at a Good Works event"
+short_label = "Good Works"
 progress_label = "Good Works events"
 progress_label_one = "Good Works event"
 
@@ -297,7 +312,9 @@ progress_label_one = "BC project"
 
 [[activity_types]]
 id = "invite"
+weekly = true
 area = "evangelism"
 label = "Invited a friend"
+short_label = "Invited a friend"
 progress_label = "friends invited"
 progress_label_one = "friend invited"

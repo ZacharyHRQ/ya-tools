@@ -13,8 +13,8 @@ use std::sync::OnceLock;
 
 use askama::Template;
 use journey_core::{
-    Action, Actor, Catalogue, Display, Event, EventKind, Field, Item, ItemState, Role, SEED_CATALOGUE, Scope, Source,
-    YearMonth, area_view, can, confirm_all_candidates, last_updated, replay,
+    Action, ActivityType, Actor, Catalogue, Display, Event, EventKind, Field, Item, ItemState, Role, SEED_CATALOGUE,
+    Scope, Source, YearMonth, area_view, can, confirm_all_candidates, last_updated, replay,
 };
 use time::{Date, OffsetDateTime, UtcOffset};
 use worker::{Env, Headers, Method, Request, Response, Result, console_error, event};
@@ -48,6 +48,10 @@ async fn fetch(req: Request, env: Env, _ctx: worker::Context) -> Result<Response
 }
 
 async fn route(mut req: Request, env: &Env) -> Result<Response> {
+    // Installable-app files are public and identical for everyone.
+    if let Some(response) = app_assets(&req)? {
+        return Ok(response);
+    }
     if !actor::picker_enabled(env) {
         return message(
             503,
@@ -83,6 +87,11 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
         (Method::Get, ["guide", "start"]) => redirect("/", Some(actor::SEEN_GUIDE_COOKIE)),
         (Method::Get, ["journey"]) => app.journey(&app.me.id.clone(), flash).await,
         (Method::Get, ["mylog"]) => app.my_log(flash).await,
+        (Method::Get, ["checkin"]) => app.checkin_form(flash).await,
+        (Method::Post, ["checkin"]) => {
+            let form = req.form_data().await?;
+            app.checkin(&form).await
+        }
         (Method::Get, ["members"]) => app.members().await,
         (Method::Get, ["members", id]) => app.journey(id, flash).await,
         (Method::Post, ["members", id, "confirm-all"]) => app.confirm_all(id).await,
@@ -97,8 +106,12 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
         (Method::Post, ["log"]) => {
             let form = req.form_data().await?;
             let field = |k: &str| form.get_field(k).unwrap_or_default();
+            // Quick-log buttons send neither: they mean "me" and "today".
+            let for_id = Some(field("for"))
+                .filter(|f| !f.is_empty())
+                .unwrap_or_else(|| app.me.id.clone());
             app.log(
-                &field("for"),
+                &for_id,
                 &field("type"),
                 &field("value"),
                 &field("date"),
@@ -298,6 +311,8 @@ impl App {
                 format!("/log?for={}", subject.id)
             },
             back_href: (!own).then(|| "/members".to_string()),
+            own,
+            quick: if own { self.quick_logs(&items) } else { Vec::new() },
             overview,
             cards,
         };
@@ -632,65 +647,25 @@ impl App {
         if giving && !self.can(Action::ViewGiving, &subject.id, None) {
             return not_found();
         }
-        let value = value.trim();
-        let invalid = |why: &str| message(400, "Please check that", why);
-        let value = match &t.field {
-            None => None,
-            Some(_) if value.is_empty() => return invalid("Please fill in the detail."),
-            Some(Field::Pick { options }) if !options.iter().any(|o| o == value) => {
-                return invalid("Please pick one of the options.");
-            }
-            Some(Field::Month) => match YearMonth::parse(value) {
-                Some(m) if self.month_in_cycle(m) => Some(m.to_string()),
-                _ => return invalid("Please pick a month in this cycle, up to this month."),
-            },
-            Some(_) => Some(value.chars().take(120).collect::<String>()),
-        };
-        let occurred_on = if giving {
+        let occurred_on = if giving || date.is_empty() {
             Some(self.today)
         } else {
             store::parse_date(date)
         };
-        let Some(occurred_on) = occurred_on.filter(|d| self.cat.cycle.contains(*d) && *d <= self.today) else {
-            return invalid("Please pick a date in this cycle, up to today.");
+        let key = (!request_key.is_empty()).then(|| request_key.to_string());
+        let event = match self.submission(&subject, t, value, occurred_on, key, reflection) {
+            Ok(event) => event,
+            Err(why) => return message(400, "Please check that", why),
         };
         let back = if subject.id == self.me.id {
             "/".to_string()
         } else {
             format!("/members/{}", subject.id)
         };
-        if giving {
-            let items = replay(&self.store.events_for(&[&subject.id]).await?);
-            let already = items
-                .iter()
-                .any(|i| i.activity_type == t.id && i.value == value && i.state == ItemState::Counts);
-            if already {
-                return redirect(&with_flash(&back, "already"), None);
-            }
+        if giving && self.gave_already(&subject.id, &event).await? {
+            return redirect(&with_flash(&back, "already"), None);
         }
-        let source = if self.me.role() == Role::Cgl {
-            Source::Cgl
-        } else {
-            Source::Member
-        };
-        let id = uuid::Uuid::new_v4().to_string();
-        let event = Event {
-            id: id.clone(),
-            item_id: id,
-            kind: EventKind::Submitted,
-            subject_id: subject.id.clone(),
-            actor_id: self.me.id.clone(),
-            source,
-            activity_type: Some(t.id.clone()),
-            value,
-            occurred_on: Some(occurred_on),
-            recorded_at: self.now,
-            requires_confirmation: t.needs_confirming,
-            // Only a member logging for themselves can attach a reflection.
-            note: (subject.id == self.me.id && !reflection.trim().is_empty())
-                .then(|| reflection.trim().chars().take(1000).collect()),
-            request_key: (!request_key.is_empty()).then(|| request_key.to_string()),
-        };
+        let source = event.source;
         self.store.append(&event, 0).await?;
         let flash = match (subject.id == self.me.id, t.needs_confirming && source == Source::Member) {
             (false, _) => "logged-for",
@@ -698,6 +673,191 @@ impl App {
             (true, false) => "logged",
         };
         redirect(&with_flash(&back, flash), None)
+    }
+
+    /// Validates one entry and builds its `submitted` event. Shared by Log, quick log and the
+    /// weekly check-in, so every path applies the same rules.
+    fn submission(
+        &self,
+        subject: &Person,
+        t: &ActivityType,
+        value: &str,
+        occurred_on: Option<Date>,
+        request_key: Option<String>,
+        reflection: &str,
+    ) -> std::result::Result<Event, &'static str> {
+        let value = value.trim();
+        let value = match &t.field {
+            None => None,
+            Some(_) if value.is_empty() => return Err("Please fill in the detail."),
+            Some(Field::Pick { options }) if !options.iter().any(|o| o == value) => {
+                return Err("Please pick one of the options.");
+            }
+            Some(Field::Month) => match YearMonth::parse(value) {
+                Some(m) if self.month_in_cycle(m) => Some(m.to_string()),
+                _ => return Err("Please pick a month in this cycle, up to this month."),
+            },
+            Some(_) => Some(value.chars().take(120).collect::<String>()),
+        };
+        let Some(occurred_on) = occurred_on.filter(|d| self.cat.cycle.contains(*d) && *d <= self.today) else {
+            return Err("Please pick a date in this cycle, up to today.");
+        };
+        let own = subject.id == self.me.id;
+        let id = uuid::Uuid::new_v4().to_string();
+        Ok(Event {
+            id: id.clone(),
+            item_id: id,
+            kind: EventKind::Submitted,
+            subject_id: subject.id.clone(),
+            actor_id: self.me.id.clone(),
+            source: if self.me.role() == Role::Cgl {
+                Source::Cgl
+            } else {
+                Source::Member
+            },
+            activity_type: Some(t.id.clone()),
+            value,
+            occurred_on: Some(occurred_on),
+            recorded_at: self.now,
+            requires_confirmation: t.needs_confirming,
+            // Only a member logging for themselves can attach a reflection.
+            note: (own && !reflection.trim().is_empty()).then(|| reflection.trim().chars().take(1000).collect()),
+            request_key,
+        })
+    }
+
+    /// Giving is once per month: has this month (the event's value) already been logged?
+    async fn gave_already(&self, subject_id: &str, event: &Event) -> Result<bool> {
+        let items = replay(&self.store.events_for(&[subject_id]).await?);
+        Ok(items.iter().any(|i| {
+            Some(&i.activity_type) == event.activity_type.as_ref()
+                && i.value == event.value
+                && i.state == ItemState::Counts
+        }))
+    }
+
+    fn this_month(&self) -> String {
+        format!("{:04}-{:02}", self.today.year(), self.today.month() as u8)
+    }
+
+    /// The weekly check-in: everything people typically do in a week, on one screen.
+    async fn checkin_form(&self, flash: Option<String>) -> Result<Response> {
+        let items = replay(&self.store.events_for(&[&self.me.id]).await?);
+        let this_month = self.this_month();
+        let rows = self
+            .cat
+            .activity_types
+            .iter()
+            .filter(|t| t.weekly && !t.retired)
+            .map(|t| {
+                let (field_kind, options, placeholder) = match &t.field {
+                    None => ("none", Vec::new(), String::new()),
+                    Some(Field::Pick { options }) => ("pick", options.clone(), String::new()),
+                    Some(Field::Text { placeholder }) => ("text", Vec::new(), placeholder.clone().unwrap_or_default()),
+                    Some(Field::Month) => ("month", Vec::new(), String::new()),
+                };
+                let done = field_kind == "month"
+                    && items.iter().any(|i| {
+                        i.activity_type == t.id
+                            && i.value.as_deref() == Some(this_month.as_str())
+                            && i.state == ItemState::Counts
+                    });
+                CheckinRow {
+                    type_id: t.id.clone(),
+                    label: t.label.clone(),
+                    field_kind,
+                    options,
+                    placeholder,
+                    waits: t.needs_confirming && self.me.role() == Role::Member,
+                    done,
+                }
+            })
+            .collect();
+        html(CheckinPage {
+            chrome: self.chrome("Weekly check-in", flash, self.tab_for(&self.me.id)),
+            rows,
+            this_month,
+            month_name: fmt_month(self.today),
+            request_key: uuid::Uuid::new_v4().to_string(),
+        })
+    }
+
+    async fn checkin(&self, form: &worker::FormData) -> Result<Response> {
+        let picked: Vec<String> = form
+            .get_all("pick")
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|e| match e {
+                worker::FormEntry::Field(v) => Some(v),
+                _ => None,
+            })
+            .collect();
+        if picked.is_empty() {
+            return redirect("/checkin?m=nothing", None);
+        }
+        let key = form.get_field("request_key").unwrap_or_default();
+        let mut events = Vec::new();
+        for type_id in &picked {
+            let Some(t) = self.cat.activity_type(type_id).filter(|t| t.weekly && !t.retired) else {
+                return not_found();
+            };
+            let value = form.get_field(&format!("value_{type_id}")).unwrap_or_default();
+            // One request key per entry, derived from the form's key, so a double tap logs once.
+            let entry_key = (!key.is_empty()).then(|| format!("{key}:{type_id}"));
+            match self.submission(&self.me, t, &value, Some(self.today), entry_key, "") {
+                Ok(event) => events.push(event),
+                Err(why) => return message(400, "Please check that", &format!("{}: {why}", t.label)),
+            }
+        }
+        let mut logged = 0;
+        for event in &events {
+            if self.is_giving_type(event.activity_type.as_deref().unwrap_or(""))
+                && self.gave_already(&self.me.id, event).await?
+            {
+                continue;
+            }
+            self.store.append(event, 0).await?;
+            logged += 1;
+        }
+        redirect(&with_flash("/", if logged == 0 { "already" } else { "checkin" }), None)
+    }
+
+    /// Up to three one-tap buttons on the member's own journey: the activities they log most
+    /// that need no detail (or only the month, for Giving).
+    fn quick_logs(&self, items: &[Item]) -> Vec<QuickLog> {
+        let this_month = self.this_month();
+        let mut candidates: Vec<(&ActivityType, usize, usize)> = self
+            .cat
+            .activity_types
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| !t.retired && t.weekly && matches!(t.field, None | Some(Field::Month)))
+            .filter(|(_, t)| {
+                // Giving already logged this month has nothing left to tap.
+                !(matches!(t.field, Some(Field::Month))
+                    && items.iter().any(|i| {
+                        i.activity_type == t.id
+                            && i.value.as_deref() == Some(this_month.as_str())
+                            && i.state == ItemState::Counts
+                    }))
+            })
+            .map(|(order, t)| (t, items.iter().filter(|i| i.activity_type == t.id).count(), order))
+            .collect();
+        candidates.sort_by(|a, b| b.1.cmp(&a.1).then(a.2.cmp(&b.2)));
+        candidates
+            .into_iter()
+            .take(3)
+            .map(|(t, _, _)| QuickLog {
+                type_id: t.id.clone(),
+                label: t.short_label.clone().unwrap_or_else(|| t.label.clone()),
+                value: if matches!(t.field, Some(Field::Month)) {
+                    this_month.clone()
+                } else {
+                    String::new()
+                },
+                request_key: uuid::Uuid::new_v4().to_string(),
+            })
+            .collect()
     }
 
     async fn item_action(&self, item_id: &str, action: &str, note: Option<String>, back: &str) -> Result<Response> {
@@ -884,4 +1044,31 @@ async fn dev_picker(store: &Store) -> Result<Response> {
         chrome,
         people: people.collect(),
     })
+}
+
+// ---------------------------------------------------------------- installable app
+
+const MANIFEST: &str = include_str!("../static/manifest.webmanifest");
+const ICON_192: &[u8] = include_bytes!("../static/icon-192.png");
+const ICON_512: &[u8] = include_bytes!("../static/icon-512.png");
+const ICON_MASKABLE: &[u8] = include_bytes!("../static/icon-maskable-512.png");
+const APPLE_TOUCH: &[u8] = include_bytes!("../static/apple-touch-icon.png");
+
+/// The web app manifest and icons, so the app can be added to a phone's home screen.
+fn app_assets(req: &Request) -> Result<Option<Response>> {
+    if req.method() != Method::Get {
+        return Ok(None);
+    }
+    let (body, kind): (&[u8], &str) = match req.path().as_str() {
+        "/manifest.webmanifest" => (MANIFEST.as_bytes(), "application/manifest+json"),
+        "/icons/icon-192.png" => (ICON_192, "image/png"),
+        "/icons/icon-512.png" => (ICON_512, "image/png"),
+        "/icons/icon-maskable-512.png" => (ICON_MASKABLE, "image/png"),
+        "/icons/apple-touch-icon.png" | "/apple-touch-icon.png" => (APPLE_TOUCH, "image/png"),
+        _ => return Ok(None),
+    };
+    let headers = Headers::new();
+    headers.set("Content-Type", kind)?;
+    headers.set("Cache-Control", "public, max-age=86400")?;
+    Ok(Some(Response::from_bytes(body.to_vec())?.with_headers(headers)))
 }

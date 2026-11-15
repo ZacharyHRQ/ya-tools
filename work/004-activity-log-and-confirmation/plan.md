@@ -141,6 +141,29 @@ clickable prototype and preferred its structure.
 
 Waiting on others: `work/feedback/2026-10-30-discussion-points.md`.
 
+## Revision 2 – logging on your own time (2026-11-15)
+
+Goal: members log in their own time, not only during the CG minutes.
+
+*   **Weekly check-in** at `/checkin`: one screen of the activities flagged
+    `weekly = true` in the catalogue. Tick what you did; a detail field
+    appears only when needed. Everything is logged with today's date. Giving
+    already logged this month shows as done. Each entry gets its own request
+    key derived from the form's key, so a double tap logs once.
+*   **Quick log**: up to three one-tap buttons on the member's own journey,
+    the field-free (or month-only) weekly activities they log most. Uses
+    `short_label` from the catalogue. `POST /log` now defaults a missing
+    person to "me" and a missing date to today.
+*   **Installable app**: `/manifest.webmanifest` with icons (regular,
+    maskable, apple-touch) and Android shortcuts (Weekly check-in, Log,
+    My log). There's no service worker, so the app needs a connection. The
+    Guide explains how to add it to the home screen.
+*   **Validation shared**: `App::submission()` builds and checks every new
+    entry for Log, quick log and the check-in.
+*   **Not done yet**: weekly reminders (need real login, intent 001; on
+    iPhone they also need the app on the home screen); QR codes at events.
+*   **Smoke test**: 16 checks.
+
 ## Open from slice 2
 
 *   **Lifetime milestones vs the cycle.** Every area counts only activities

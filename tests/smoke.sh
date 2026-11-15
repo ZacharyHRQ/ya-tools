@@ -138,4 +138,32 @@ r=$(post daniel "/items/$idd/delete" back=/mylog)
 expect_missing "$(get daniel /mylog)" "$thought" "deleted entry leaves My log"
 ok "Delete removes an entry from My log"
 
+# Revision 2: logging on your own time
+before=$(pnp_count)
+ck="ck$RANDOM$RANDOM"
+r=$(post priya /checkin pick=pnp pick=served value_served=Zone "request_key=$ck")
+[[ "$r" == 303*"m=checkin" ]] || fail "check-in: $r"
+post priya /checkin pick=pnp pick=served value_served=Zone "request_key=$ck" >/dev/null # double tap
+page=$(get priya /areas/serving?for=priya)
+[[ $(grep -c "Served – Zone" <<<"$page" || true) -ge 1 ]] || fail "check-in should log Served – Zone"
+r=$(post priya /checkin "request_key=k$RANDOM")
+[[ "$r" == 303*"m=nothing" ]] || fail "empty check-in should ask to tick something: $r"
+r=$(post priya /checkin pick=served "request_key=k$RANDOM")
+[[ "$r" == 400* ]] || fail "check-in item missing its detail should be refused: $r"
+ok "weekly check-in logs several things at once; detail required; double tap safe"
+
+expect_contains "$(get daniel /)" 'href="/checkin"' "journey shows the weekly check-in"
+expect_contains "$(get daniel /)" "One tap:" "journey shows quick log buttons"
+expect_missing "$(get grace /members/daniel)" 'href="/checkin"' "CGL viewing a member gets no check-in"
+before=$(pnp_count)
+r=$(post daniel /log type=pnp "request_key=q$RANDOM$RANDOM")
+[[ "$r" == 303*"m=logged" ]] || fail "quick log: $r"
+[[ $(pnp_count) -eq $((before + 1)) ]] || fail "quick log should add one PnP"
+ok "one-tap quick log works with no person or date sent"
+
+[[ "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$BASE/manifest.webmanifest")" == "200 application/manifest+json" ]] || fail "manifest"
+[[ "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$BASE/icons/icon-192.png")" == "200 image/png" ]] || fail "icon"
+expect_contains "$(get daniel /)" 'rel="manifest"' "pages link the manifest"
+ok "installable: manifest and icons served"
+
 echo "all $PASS checks passed"

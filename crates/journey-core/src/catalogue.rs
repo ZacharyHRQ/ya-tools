@@ -113,6 +113,9 @@ pub struct ActivityType {
     pub id: String,
     pub area: String,
     pub label: String,
+    /// Short form for tight spaces like quick-log buttons, e.g. "PnP".
+    #[serde(default)]
+    pub short_label: Option<String>,
     /// Used in progress text, e.g. "3 verses". Falls back to the id.
     #[serde(default)]
     pub progress_label: Option<String>,
@@ -125,6 +128,9 @@ pub struct ActivityType {
     pub field: Option<Field>,
     #[serde(default)]
     pub needs_confirming: bool,
+    /// Offered in the weekly check-in (things people typically do in a week or month).
+    #[serde(default)]
+    pub weekly: bool,
     #[serde(default)]
     pub retired: bool,
 }

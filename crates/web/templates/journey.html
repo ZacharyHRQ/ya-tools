@@ -3,7 +3,20 @@
 {% if let Some(back) = back_href %}<p><a href="{{ back }}">‹ Back</a></p>{% endif %}
 <h1>{{ heading }}</h1>
 <p class="sub">{{ subtitle }}</p>
+{% if own %}
+<section class="week" aria-label="Your week">
+  <a class="btn wide" href="/checkin"><span class="ic" aria-hidden="true">{{ crate::views::icons::MY_LOG|safe }}</span>Weekly check-in</a>
+  {% if !quick.is_empty() %}
+  <div class="quick" aria-label="Quick log">
+    <span class="meta">One tap:</span>
+    {% for q in quick %}<form method="post" action="/log" class="inline"><input type="hidden" name="type" value="{{ q.type_id }}"><input type="hidden" name="value" value="{{ q.value }}"><input type="hidden" name="request_key" value="{{ q.request_key }}"><button class="pill">+ {{ q.label }}</button></form>{% endfor %}
+  </div>
+  {% endif %}
+  <a class="linkbtn" href="{{ log_href }}"><span class="ic" aria-hidden="true">{{ crate::views::icons::LOG|safe }}</span>Log something else</a>
+</section>
+{% else %}
 <p><a class="btn wide" href="{{ log_href }}"><span class="ic" aria-hidden="true">{{ crate::views::icons::LOG|safe }}</span>Log something</a></p>
+{% endif %}
 <ul class="overview" aria-label="Overview of every area">
 {% for r in overview %}<li><a href="{{ r.href }}"><span>{{ r.name }}</span>{% if let Some(t) = r.text %}<span class="txt">{{ t }}</span>{% else %}<span class="cells" role="img" aria-label="{{ r.reached }} of 4 stages">{% for on in r.dots %}<span class="cell{% if *on %} on{% endif %}"></span>{% endfor %}</span>{% endif %}</a></li>
 {% endfor %}</ul>

@@ -74,6 +74,9 @@ pub struct JourneyPage {
     pub subtitle: String,
     pub log_href: String,
     pub back_href: Option<String>,
+    /// The viewer's own journey: show "Your week" with check-in and quick-log buttons.
+    pub own: bool,
+    pub quick: Vec<QuickLog>,
     pub overview: Vec<OverviewRow>,
     pub cards: Vec<Card>,
 }
@@ -204,6 +207,38 @@ pub struct LogFormPage {
     pub show_reflection: bool,
 }
 
+/// A one-tap log button: posts straight to /log with today's date.
+pub struct QuickLog {
+    pub type_id: String,
+    pub label: String,
+    /// The month for Giving; empty for activities with no detail.
+    pub value: String,
+    pub request_key: String,
+}
+
+pub struct CheckinRow {
+    pub type_id: String,
+    pub label: String,
+    /// "pick", "text", "month" or "none".
+    pub field_kind: &'static str,
+    pub options: Vec<String>,
+    pub placeholder: String,
+    /// Shared with the CGL before it counts.
+    pub waits: bool,
+    /// Giving already logged this month.
+    pub done: bool,
+}
+
+#[derive(Template)]
+#[template(path = "checkin.html")]
+pub struct CheckinPage {
+    pub chrome: Chrome,
+    pub rows: Vec<CheckinRow>,
+    pub this_month: String,
+    pub month_name: String,
+    pub request_key: String,
+}
+
 #[derive(Template)]
 #[template(path = "dev_pick.html")]
 pub struct DevPickPage {
@@ -225,6 +260,11 @@ const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
+/// "November 2026".
+pub fn fmt_month(d: Date) -> String {
+    format!("{} {}", d.month(), d.year())
+}
+
 pub fn fmt_date(d: Date) -> String {
     format!("{} {} {}", d.day(), MONTHS[d.month() as usize - 1], d.year())
 }
@@ -242,6 +282,8 @@ pub fn flash_text(code: &str) -> Option<String> {
             "withdrawn" => "Withdrawn. You can log it again any time.",
             "voided" => "Removed. A record that it was removed is kept.",
             "deleted" => "Deleted. Your journey has been updated.",
+            "checkin" => "Thanks! Your week is logged.",
+            "nothing" => "Tick at least one thing you did this week.",
             "changed" => "This item had already changed, so nothing was done.",
             _ => return None,
         }

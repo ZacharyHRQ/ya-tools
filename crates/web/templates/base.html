@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>{{ chrome.title }} · Brighton Journey</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#2f5d50">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Journey">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <style>
   /* Style lock: .tastemaker/style-lock.md. Mood: calm, pastoral, trustworthy. App shell (phone-first).
      Tokens are reused everywhere below; don't add one-off values. */
@@ -115,6 +121,33 @@
   .empty h3 { color:var(--ink); margin-bottom:var(--s1); }
   .empty p { margin:0 auto var(--s4); font-size:14px; }
 
+  /* Your week: check-in and one-tap logging on the member's own journey. */
+  .week { display:flex; flex-direction:column; gap:var(--s3); margin-bottom:var(--s4); }
+  .quick { display:flex; align-items:center; gap:var(--s2); overflow-x:auto; scrollbar-width:none; margin:0 calc(-1 * var(--s4)); padding:2px var(--s4); }
+  .quick::-webkit-scrollbar { display:none; }
+  .quick .meta { flex:none; }
+  .pill { flex:none; white-space:nowrap; }
+  .pill { font:inherit; font-size:13px; font-weight:600; min-height:36px; padding:0 var(--s3); border-radius:999px; border:1px solid var(--green); background:var(--surface); color:var(--green); cursor:pointer; transition:transform 160ms var(--ease-out), background-color 160ms ease; }
+  .pill:active { transform:scale(0.97); background-color:var(--green-soft); }
+  .pill[disabled] { opacity:.6; cursor:progress; }
+  @media (hover:hover) and (pointer:fine) { .pill:hover { background-color:var(--green-soft); } }
+
+  /* Weekly check-in: big tappable rows with a custom check. */
+  .check { display:flex; gap:var(--s3); align-items:center; min-height:56px; padding:var(--s3) var(--s4); margin:0 0 var(--s2); border:1px solid var(--line); border-radius:var(--r-md); background:var(--surface); color:var(--ink); font-size:15px; font-weight:400; cursor:pointer; transition:transform 160ms var(--ease-out), border-color 160ms ease, background-color 160ms ease; }
+  .check:active { transform:scale(0.985); }
+  .check input { position:absolute; opacity:0; width:1px; height:1px; }
+  .check .box { flex:none; width:26px; height:26px; border-radius:8px; border:2px solid var(--line); display:inline-flex; align-items:center; justify-content:center; color:transparent; transition:background-color 160ms ease, border-color 160ms ease; }
+  .check .box svg { width:18px; height:18px; }
+  .check .what, .check > span:last-child { display:flex; flex-direction:column; gap:2px; }
+  .check:has(input:checked) { border-color:var(--green); background:var(--green-soft); }
+  .check:has(input:checked) .box, .check .box.on { background:var(--green); border-color:var(--green); color:#fff; }
+  .check:has(input:focus-visible) { outline:2px solid var(--green); outline-offset:2px; }
+  .check.done { cursor:default; background:var(--sunk); }
+  .detail-field { margin:calc(-1 * var(--s1)) 0 var(--s3) calc(26px + var(--s3) + var(--s4)); }
+  .detail-field[hidden] { display:none; }
+  .install { background:var(--green-soft); border-radius:var(--r-md); padding:var(--s3) var(--s4); font-size:14px; }
+  .install b { color:var(--green); }
+
   .guide h2 { margin-top:var(--s5); }
   .guide li { margin-bottom:var(--s2); }
   .foot { font-size:12px; color:var(--muted); text-align:center; margin:var(--s6) auto 0; }
@@ -151,6 +184,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .stagger > *, .flash { animation:none; }
+    .pill, .check, .check .box { transition:none; }
     #busy.on { transition:none; }
     .card, .pick a, .btn, .linkbtn, .overview a, details.area > summary, details.area > summary .ic { transition:none; }
     .card:active, .pick a:active, .overview a:active, .btn:active, .linkbtn:active { transform:none; }
