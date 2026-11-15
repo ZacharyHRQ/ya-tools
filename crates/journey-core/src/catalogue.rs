@@ -116,6 +116,9 @@ pub struct ActivityType {
     /// Used in progress text, e.g. "3 verses". Falls back to the id.
     #[serde(default)]
     pub progress_label: Option<String>,
+    /// Singular form for a count of 1, e.g. "verse" for "verses".
+    #[serde(default)]
+    pub progress_label_one: Option<String>,
     #[serde(default)]
     pub hint: Option<String>,
     #[serde(default)]

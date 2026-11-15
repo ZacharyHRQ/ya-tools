@@ -2,7 +2,12 @@
 {% block content %}
 <h1>Members</h1>
 <p class="sub">Sorted by name. "Last updated" is the last time anything was logged.</p>
+{% if members.is_empty() %}
+<div class="empty"><span class="ic" aria-hidden="true">{{ crate::views::icons::MEMBERS|safe }}</span><h3>No members yet</h3><p>Members show up here once they're added to your CG.</p></div>
+{% endif %}
+<div class="stagger">
 {% for m in members %}
-<a class="card" href="{{ m.href }}"><div class="card-h"><span>{{ m.name }}</span><span class="muted">›</span></div><div class="meta">{{ m.last_updated }}</div></a>
+<a class="card" href="{{ m.href }}"><div class="card-h"><span>{{ m.name }}</span><span class="muted" aria-hidden="true">›</span></div><div class="meta">{{ m.last_updated }}</div></a>
 {% endfor %}
+</div>
 {% endblock %}

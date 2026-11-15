@@ -4,7 +4,7 @@
 <h1>{{ heading }}</h1>
 <p class="sub">Open an area and pick what you did.</p>
 {% for g in groups %}
-<details class="area"><summary>{{ g.area }}</summary>
+<details class="area"><summary>{{ g.area }}<span class="ic" aria-hidden="true">{{ crate::views::icons::CHEVRON|safe }}</span></summary>
 <div class="pick">{% for (href, label) in g.types %}<a href="{{ href }}">{{ label }}</a>{% endfor %}</div>
 </details>
 {% endfor %}

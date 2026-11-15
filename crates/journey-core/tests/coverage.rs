@@ -278,7 +278,7 @@ fn distinct_ignores_items_without_a_value() {
     let items = member_log(&[("book", None), ("book", None), ("book", Some("Acts"))]);
     let cat = seed();
     match area_view(&cat, "word", &items, &cat.cycle) {
-        Some(AreaView::Stages { progress, .. }) => assert_eq!(progress, "0 gospels · 0 verses · 1 other books"),
+        Some(AreaView::Stages { progress, .. }) => assert_eq!(progress, "0 gospels · 0 verses · 1 other book"),
         other => panic!("{other:?}"),
     }
 }

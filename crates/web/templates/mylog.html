@@ -2,16 +2,19 @@
 {% block content %}
 <h1>My log</h1>
 <p class="sub">Everything you've logged this cycle, newest first.</p>
-{% if rows.is_empty() %}<p class="muted">Nothing logged yet. Use the Log tab to add your first step.</p>{% endif %}
+{% if rows.is_empty() %}
+<div class="empty"><span class="ic" aria-hidden="true">{{ crate::views::icons::SPROUT|safe }}</span><h3>Your first step starts here</h3><p>Log a PnP, a verse or a month you gave. Everything you log shows up in this list.</p><a class="btn" href="/log"><span class="ic" aria-hidden="true">{{ crate::views::icons::LOG|safe }}</span>Log something</a></div>
+{% else %}
 <div class="card">
 {% for r in rows %}
 <div class="row"><div>
   <div class="what">{{ r.what }}</div>
   <div class="meta">{{ r.area }} · {{ r.meta }}</div>
   {% if let Some(n) = r.note %}<div class="note">{{ n }}</div>{% endif %}
-  {% if let Some(t) = r.reflection %}<div class="reflection">Your reflection: {{ t }}</div>{% endif %}
-  {% if r.can_delete %}<form method="post" action="/items/{{ r.id }}/delete"><input type="hidden" name="back" value="/mylog"><button class="linkbtn">Delete</button></form>{% endif %}
+  {% if let Some(t) = r.reflection %}<div class="reflection"><span class="ic" aria-hidden="true">{{ crate::views::icons::LOCK|safe }}</span><span>{{ t }}</span></div>{% endif %}
+  {% if r.can_delete %}<form method="post" action="/items/{{ r.id }}/delete"><input type="hidden" name="back" value="/mylog"><button class="linkbtn danger"><span class="ic" aria-hidden="true">{{ crate::views::icons::DELETE|safe }}</span>Delete</button></form>{% endif %}
 </div><span class="chip {{ r.chip_class }}">{{ r.chip }}</span></div>
 {% endfor %}
 </div>
+{% endif %}
 {% endblock %}

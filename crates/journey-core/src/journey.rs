@@ -139,13 +139,16 @@ fn progress_text(catalogue: &Catalogue, area: &Area, counting: &Counting) -> Str
                 return;
             }
             seen.push(activity_type);
-            let label = catalogue
-                .activity_type(activity_type)
-                .and_then(|t| t.progress_label.as_deref())
-                .unwrap_or(activity_type);
+            let t = catalogue.activity_type(activity_type);
+            let label = t.and_then(|t| t.progress_label.as_deref()).unwrap_or(activity_type);
+            // "1 gospel", not "1 gospels".
+            let counted = |n: usize| match t.and_then(|t| t.progress_label_one.as_deref()) {
+                Some(one) if n == 1 => format!("1 {one}"),
+                _ => format!("{n} {label}"),
+            };
             parts.push(match part {
-                PartKind::Count => format!("{} {label}", counting.count(activity_type)),
-                PartKind::Distinct => format!("{} {label}", counting.distinct(activity_type)),
+                PartKind::Count => counted(counting.count(activity_type)),
+                PartKind::Distinct => counted(counting.distinct(activity_type)),
                 PartKind::Values => {
                     let values = counting.values(activity_type);
                     format!(

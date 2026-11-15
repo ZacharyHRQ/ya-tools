@@ -198,6 +198,7 @@ id = "gospel"
 area = "word"
 label = "Read a gospel"
 progress_label = "gospels"
+progress_label_one = "gospel"
 needs_confirming = true
 field = { kind = "pick", options = ["Matthew", "Mark", "Luke", "John"] }
 
@@ -206,6 +207,7 @@ id = "verse"
 area = "word"
 label = "Memorised a verse"
 progress_label = "verses"
+progress_label_one = "verse"
 needs_confirming = true
 hint = "You'll recite it to your CGL, usually at CG."
 field = { kind = "text", placeholder = "e.g. Romans 12:1" }
@@ -215,6 +217,7 @@ id = "book"
 area = "word"
 label = "Read a book of the Bible"
 progress_label = "other books"
+progress_label_one = "other book"
 field = { kind = "text", placeholder = "e.g. Acts" }
 
 [[activity_types]]
@@ -240,6 +243,7 @@ id = "begin"
 area = "mentoring"
 label = "Completed a Begin module"
 progress_label = "Begin modules completed"
+progress_label_one = "Begin module completed"
 field = { kind = "pick", options = ["Begin 1", "Begin 2", "Begin 3", "Begin 4"] }
 
 [[activity_types]]
@@ -247,6 +251,7 @@ id = "begin_taught"
 area = "mentoring"
 label = "Taught a Begin class"
 progress_label = "Begin classes taught"
+progress_label_one = "Begin class taught"
 field = { kind = "pick", options = ["Begin 1", "Begin 2", "Begin 3", "Begin 4"] }
 
 [[activity_types]]
@@ -260,6 +265,7 @@ id = "lesson"
 area = "equipping"
 label = "Attended an Equipping lesson"
 progress_label = "lessons attended"
+progress_label_one = "lesson attended"
 field = { kind = "text", placeholder = "e.g. Foundations" }
 
 [[activity_types]]
@@ -272,6 +278,7 @@ id = "trip"
 area = "missions"
 label = "Went on a missions trip"
 progress_label = "missions trips"
+progress_label_one = "missions trip"
 field = { kind = "text", placeholder = "e.g. Cambodia" }
 
 [[activity_types]]
@@ -279,15 +286,18 @@ id = "gw_event"
 area = "goodworks"
 label = "Volunteered at a Good Works event"
 progress_label = "Good Works events"
+progress_label_one = "Good Works event"
 
 [[activity_types]]
 id = "bc_project"
 area = "goodworks"
 label = "Volunteered for a BC project"
 progress_label = "BC projects"
+progress_label_one = "BC project"
 
 [[activity_types]]
 id = "invite"
 area = "evangelism"
 label = "Invited a friend"
 progress_label = "friends invited"
+progress_label_one = "friend invited"

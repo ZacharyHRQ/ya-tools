@@ -6,84 +6,156 @@
 <meta name="robots" content="noindex, nofollow">
 <title>{{ chrome.title }} · Brighton Journey</title>
 <style>
-  :root { --ink:#1f2a24; --paper:#fbfaf6; --green:#2f5d50; --green-soft:#e8f0ec; --muted:#6b6f69; --line:#e4e0d6; --amber:#7a5c14; --amber-soft:#f6efdc; }
-  * { box-sizing: border-box; }
-  body { margin:0; background:#ece8df; font:16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color:var(--ink); }
-  .app { max-width:440px; margin:0 auto; min-height:100%; background:var(--paper); padding:16px 16px 40px; }
-  h1, h2, h3 { font-family:Georgia, "Times New Roman", serif; font-weight:600; margin:0; }
-  h1 { font-size:22px; } h2 { font-size:18px; margin:18px 0 6px; } h3 { font-size:16px; }
+  /* Style lock: .tastemaker/style-lock.md. Mood: calm, pastoral, trustworthy. App shell (phone-first).
+     Tokens are reused everywhere below; don't add one-off values. */
+  :root {
+    --ink:#1f2a24; --paper:#fbfaf6; --surface:#ffffff; --sunk:#f4f2ec; --green:#2f5d50; --green-soft:#e8f0ec;
+    --muted:#5f645e; --line:#e4e0d6; --amber:#7a5c14; --amber-soft:#f6efdc; --danger:#8a3b2a;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px;
+    --r-sm:8px; --r-md:12px;
+    --serif: Georgia, "Times New Roman", serif;
+  }
+  * { box-sizing:border-box; }
+  html { -webkit-tap-highlight-color:transparent; }
+  body { margin:0; background:#ece8df; font:16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color:var(--ink); -webkit-font-smoothing:antialiased; }
+  .app { max-width:440px; margin:0 auto; min-height:100vh; background:var(--paper); padding:var(--s4) var(--s4) var(--s6); }
+  h1, h2, h3 { font-family:var(--serif); font-weight:600; margin:0; letter-spacing:-0.02em; }
+  h1 { font-size:24px; line-height:1.2; } h2 { font-size:18px; margin:var(--s5) 0 var(--s2); } h3 { font-size:16px; }
+  p { max-width:65ch; }
   a { color:var(--green); }
-  .dev { display:flex; justify-content:space-between; gap:8px; font-size:12px; color:var(--muted); background:#f1eee6; border-radius:10px; padding:8px 10px; margin-bottom:14px; }
-  .sub { color:var(--muted); font-size:13px; margin:2px 0 14px; }
-  .flash { background:var(--green-soft); color:var(--green); border-radius:10px; padding:10px 12px; font-size:14px; margin-bottom:12px; }
-  .card { display:block; text-decoration:none; color:inherit; border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:10px; background:#fff; }
-  .card-h { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
-  .tag { font-size:11px; color:var(--amber); background:var(--amber-soft); border-radius:6px; padding:1px 6px; white-space:nowrap; }
-  .path { display:flex; align-items:center; margin:8px 0 4px; }
-  .dot { width:14px; height:14px; border-radius:50%; border:2px solid var(--green); background:#fff; flex:none; }
+  .ic { display:inline-flex; flex:none; }
+  .ic svg { width:18px; height:18px; }
+  .foot .ic svg { width:13px; height:13px; }
+
+  /* Focus: always visible for keyboard users, never for taps. */
+  :focus-visible { outline:2px solid var(--green); outline-offset:2px; border-radius:var(--r-sm); }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset:0; border-color:var(--green); }
+
+  .dev { display:flex; justify-content:space-between; gap:var(--s2); font-size:12px; color:var(--muted); background:var(--sunk); border-radius:var(--r-sm); padding:var(--s2) var(--s3); margin-bottom:var(--s3); }
+  .sub { color:var(--muted); font-size:14px; margin:var(--s1) 0 var(--s4); }
+  .flash { display:flex; gap:var(--s2); align-items:center; background:var(--green-soft); color:var(--green); border-radius:var(--r-md); padding:var(--s3) var(--s3); font-size:14px; margin-bottom:var(--s3); animation:arrive 220ms var(--ease-out); }
+
+  /* Tabs: icon over label, sticky at the top. */
+  nav.tabs { display:flex; border-bottom:1px solid var(--line); margin:0 calc(-1 * var(--s4)) var(--s4); padding:0 var(--s2); position:sticky; top:0; background:var(--paper); z-index:5; }
+  nav.tabs a { flex:1; display:flex; flex-direction:column; align-items:center; gap:2px; padding:var(--s2) var(--s1) 9px; font-size:12px; color:var(--muted); text-decoration:none; border-bottom:2px solid transparent; margin-bottom:-1px; }
+  nav.tabs a.on { color:var(--green); border-color:var(--green); font-weight:600; }
+
+  /* Cards and lists */
+  .card { display:block; text-decoration:none; color:inherit; border:1px solid var(--line); border-radius:var(--r-md); padding:var(--s4); margin-bottom:var(--s3); background:var(--surface); }
+  .card-h { display:flex; justify-content:space-between; align-items:baseline; gap:var(--s2); }
+  .tag { font-size:11px; color:var(--amber); background:var(--amber-soft); border-radius:6px; padding:2px 7px; white-space:nowrap; }
+  .path { display:flex; align-items:center; margin:var(--s3) 0 var(--s2); }
+  .dot { width:14px; height:14px; border-radius:50%; border:2px solid var(--green); background:var(--surface); flex:none; }
   .dot.on { background:var(--green); }
-  .seg { flex:1; height:2px; background:var(--line); }
-  .seg.on { background:var(--green); }
-  .headline { font-size:14px; font-weight:600; color:var(--green); margin-top:4px; }
+  .seg { flex:1; height:2px; background:var(--line); } .seg.on { background:var(--green); }
+  .headline { font-size:15px; font-weight:600; color:var(--green); }
   .detail, .meta, .muted { font-size:13px; color:var(--muted); }
-  .next { font-size:13px; margin-top:4px; }
-  .waiting { font-size:13px; color:var(--amber); margin-top:6px; }
-  .months { display:flex; flex-wrap:wrap; gap:4px; margin-top:8px; }
+  .next { font-size:14px; margin-top:var(--s1); }
+  .waiting { display:inline-block; font-size:12px; color:var(--amber); background:var(--amber-soft); border-radius:999px; padding:2px 10px; margin-top:var(--s2); }
+  .months { display:flex; flex-wrap:wrap; gap:var(--s1); margin-top:var(--s2); }
   .month { font-size:11px; border:1px solid var(--line); border-radius:6px; padding:2px 6px; color:var(--muted); }
   .month.on { background:var(--green-soft); border-color:var(--green); color:var(--green); }
-  .row { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); }
+  .verse { font-family:var(--serif); font-style:italic; font-size:14px; line-height:1.45; color:var(--muted); margin:var(--s2) 0 0; }
+  .verse-ref { font-size:12px; color:var(--muted); margin-top:2px; letter-spacing:.01em; }
+  .row { display:flex; justify-content:space-between; align-items:flex-start; gap:var(--s3); padding:var(--s3) 0; border-bottom:1px solid var(--line); }
   .row:last-child { border-bottom:0; }
   .struck .what { text-decoration:line-through; color:var(--muted); }
-  .chip { font-size:11px; border-radius:6px; padding:2px 7px; white-space:nowrap; }
+  .chip { font-size:11px; border-radius:6px; padding:2px 8px; white-space:nowrap; }
   .chip.counts { background:var(--green-soft); color:var(--green); }
   .chip.wait { background:var(--amber-soft); color:var(--amber); }
-  .chip.gone { background:#f0efeb; color:var(--muted); }
-  .note { font-size:13px; background:var(--amber-soft); border-radius:8px; padding:6px 8px; margin-top:6px; }
-  .btn { display:inline-block; font:inherit; font-size:15px; border-radius:10px; padding:10px 16px; cursor:pointer; border:1px solid var(--green); background:var(--green); color:#fff; text-decoration:none; }
-  .btn.ghost { background:#fff; color:var(--green); }
-  .btn.small { font-size:13px; padding:6px 10px; border-radius:8px; }
-  .btn.wide { display:block; width:100%; text-align:center; }
-  .linkbtn { border:0; background:none; color:var(--green); padding:0; font:inherit; font-size:13px; text-decoration:underline; cursor:pointer; }
-  .btns { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
-  form.inline { display:inline; }
-  .pick a { display:block; padding:12px 14px; border:1px solid var(--line); border-radius:10px; background:#fff; margin-bottom:6px; text-decoration:none; color:var(--ink); }
-  label { display:block; font-size:13px; color:var(--muted); margin:12px 0 4px; }
-  input, select, textarea { font:inherit; width:100%; padding:10px; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--ink); }
-  details summary { cursor:pointer; color:var(--green); font-size:13px; }
-  .foot { font-size:12px; color:var(--muted); text-align:center; margin-top:20px; }
-  .foot a { color:var(--muted); }
-  nav.tabs { display:flex; gap:2px; border-bottom:1px solid var(--line); margin:0 -4px 16px; position:sticky; top:0; background:var(--paper); z-index:5; }
-  nav.tabs a { flex:1; text-align:center; padding:11px 4px; font-size:14px; color:var(--muted); text-decoration:none; border-bottom:2px solid transparent; }
-  nav.tabs a.on { color:var(--green); border-color:var(--green); font-weight:600; }
-  .overview { width:100%; border-collapse:collapse; margin-bottom:14px; background:#fff; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
-  .overview td { padding:7px 10px; border-bottom:1px solid var(--line); font-size:13px; }
-  .overview tr:last-child td { border-bottom:0; }
-  .overview a { color:var(--ink); text-decoration:none; }
-  .overview .cells { display:flex; gap:4px; justify-content:flex-end; }
+  .chip.gone { background:var(--sunk); color:var(--muted); }
+  .note { font-size:13px; background:var(--amber-soft); border-radius:var(--r-sm); padding:var(--s2) var(--s3); margin-top:var(--s2); }
+  .reflection { display:flex; gap:var(--s2); font-size:13px; background:var(--green-soft); border-radius:var(--r-sm); padding:var(--s2) var(--s3); margin-top:var(--s2); }
+  .reflection .ic svg { width:14px; height:14px; margin-top:2px; }
+
+  /* Numbers line up and don't jitter. */
+  .overview .txt, .headline, .detail, .meta, .month, .chip, .waiting { font-variant-numeric:tabular-nums; }
+
+  /* Overview grid: the whole row is the link. */
+  .overview { list-style:none; margin:0 0 var(--s4); padding:0; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-md); overflow:hidden; }
+  .overview li + li { border-top:1px solid var(--line); }
+  .overview a { display:flex; justify-content:space-between; align-items:center; gap:var(--s3); padding:9px var(--s3); color:var(--ink); text-decoration:none; font-size:14px; }
+  .overview .cells { display:flex; gap:var(--s1); }
   .overview .cell { width:18px; height:12px; border-radius:3px; background:var(--line); }
   .overview .cell.on { background:var(--green); }
-  .overview .txt { text-align:right; color:var(--green); font-weight:600; }
-  .verse { font-family:Georgia, serif; font-style:italic; font-size:13px; color:var(--muted); margin:4px 0 2px; }
-  .reflection { font-size:13px; background:var(--green-soft); border-radius:8px; padding:6px 8px; margin-top:6px; }
-  details.area { border:1px solid var(--line); border-radius:12px; background:#fff; margin-bottom:8px; }
-  details.area > summary { list-style:none; padding:13px 14px; font-family:Georgia, serif; font-weight:600; font-size:16px; color:var(--ink); display:flex; justify-content:space-between; }
-  details.area > summary::after { content:"▾"; color:var(--muted); }
-  details.area[open] > summary::after { content:"▴"; }
-  details.area .pick { padding:0 10px 6px; }
-  .guide h2 { margin-top:22px; }
-  .guide li { margin-bottom:6px; }
-  /* Feedback: every tap shows something straight away. */
-  html { -webkit-tap-highlight-color: transparent; }
-  a, button, summary { touch-action: manipulation; }
-  .card, .pick a, .btn, .linkbtn { transition: transform .08s ease, background-color .08s ease, opacity .08s ease; }
-  .card:active, .pick a:active { transform: scale(.985); background:#f4f2ec; }
-  .btn:active { transform: scale(.97); opacity:.85; }
+  .overview .txt { color:var(--green); font-weight:600; font-size:13px; }
+
+  /* Buttons */
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:var(--s2); font:inherit; font-size:15px; font-weight:600; min-height:44px; border-radius:var(--r-md); padding:var(--s2) var(--s4); cursor:pointer; border:1px solid var(--green); background:var(--green); color:#fff; text-decoration:none; }
+  .btn.ghost { background:var(--surface); color:var(--green); }
+  .btn.small { font-size:13px; min-height:36px; padding:var(--s1) var(--s3); border-radius:var(--r-sm); }
+  .btn.wide { display:flex; width:100%; }
+  .linkbtn { display:inline-flex; align-items:center; gap:6px; min-height:36px; border:0; background:none; color:var(--green); padding:0 var(--s1); margin-left:calc(-1 * var(--s1)); font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+  .linkbtn.danger { color:var(--danger); }
+  .linkbtn .ic svg { width:15px; height:15px; }
+  .btns { display:flex; gap:var(--s2); flex-wrap:wrap; margin-top:var(--s2); }
+  form.inline { display:inline; }
+
+  /* Log page */
+  .pick a { display:flex; align-items:center; justify-content:space-between; min-height:48px; padding:var(--s3) var(--s4); border:1px solid var(--line); border-radius:var(--r-sm); background:var(--surface); margin-bottom:var(--s2); text-decoration:none; color:var(--ink); }
+  .pick a::after { content:"›"; color:var(--muted); font-size:18px; }
+  details.area { border:1px solid var(--line); border-radius:var(--r-md); background:var(--surface); margin-bottom:var(--s2); }
+  details.area > summary { list-style:none; min-height:52px; padding:var(--s3) var(--s4); font-family:var(--serif); font-weight:600; font-size:16px; letter-spacing:-0.01em; color:var(--ink); display:flex; justify-content:space-between; align-items:center; cursor:pointer; }
+  details.area > summary::-webkit-details-marker { display:none; }
+  details.area > summary .ic { color:var(--muted); transition:transform 200ms var(--ease-out); }
+  details.area[open] > summary .ic { transform:rotate(180deg); }
+  details.area .pick { padding:0 var(--s3) var(--s2); }
+  details:not(.area) > summary { cursor:pointer; color:var(--green); font-size:13px; font-weight:600; min-height:36px; display:flex; align-items:center; }
+
+  /* Forms */
+  label { display:block; font-size:13px; font-weight:600; color:var(--muted); margin:var(--s4) 0 6px; }
+  input, select, textarea { font:inherit; width:100%; min-height:44px; padding:10px var(--s3); border:1px solid var(--line); border-radius:var(--r-sm); background:var(--surface); color:var(--ink); }
+  textarea { resize:vertical; }
+
+  /* Empty states: an icon, one line, and what to do next. */
+  .empty { text-align:center; padding:var(--s6) var(--s4); color:var(--muted); }
+  .empty .ic { display:inline-flex; width:48px; height:48px; border-radius:50%; background:var(--green-soft); color:var(--green); align-items:center; justify-content:center; margin-bottom:var(--s3); }
+  .empty .ic svg { width:24px; height:24px; }
+  .empty h3 { color:var(--ink); margin-bottom:var(--s1); }
+  .empty p { margin:0 auto var(--s4); font-size:14px; }
+
+  .guide h2 { margin-top:var(--s5); }
+  .guide li { margin-bottom:var(--s2); }
+  .foot { font-size:12px; color:var(--muted); text-align:center; margin:var(--s6) auto 0; }
+  .foot a { color:var(--muted); }
+
+  /* Press feedback: every tap shows something straight away (Emil Kowalski's 0.97 rule). */
+  a, button, summary { touch-action:manipulation; }
+  .card, .pick a, .btn, .linkbtn, nav.tabs a, .overview a, details.area > summary {
+    transition: transform 160ms var(--ease-out), background-color 160ms ease, color 160ms ease;
+  }
+  .btn:active, .linkbtn:active { transform:scale(0.97); }
+  .card:active, .pick a:active, .overview a:active, details.area > summary:active { transform:scale(0.985); background-color:var(--sunk); }
+  nav.tabs a:active { background-color:var(--sunk); }
   .btn[disabled], .linkbtn[disabled] { opacity:.6; cursor:progress; }
-  #busy { position:fixed; top:0; left:0; height:3px; width:0; background:var(--green); z-index:10; opacity:0; }
-  #busy.on { opacity:1; animation: busy 2.5s cubic-bezier(.1,.7,.2,1) forwards; }
-  @keyframes busy { from { width:0 } to { width:85% } }
-  @media (prefers-reduced-motion: reduce) { #busy.on { animation:none; width:85%; } .card, .pick a, .btn { transition:none; } }
-  @view-transition { navigation: auto; }
+  /* Hover only where there's a real pointer; taps would leave it stuck on phones. */
+  @media (hover:hover) and (pointer:fine) {
+    .card:hover, .pick a:hover { border-color:#cfc9bc; }
+    .overview a:hover, details.area > summary:hover { background-color:var(--sunk); }
+    nav.tabs a:hover { color:var(--ink); }
+    .btn:hover { background-color:#284f44; }
+    .btn.ghost:hover { background-color:var(--green-soft); }
+  }
+
+  /* First paint: lists settle in with a short stagger. Seen weekly, so it earns its place. */
+  .stagger > * { animation:arrive 260ms var(--ease-out) backwards; }
+  .stagger > :nth-child(2) { animation-delay:40ms; } .stagger > :nth-child(3) { animation-delay:75ms; }
+  .stagger > :nth-child(4) { animation-delay:105ms; } .stagger > :nth-child(5) { animation-delay:130ms; }
+  .stagger > :nth-child(n+6) { animation-delay:150ms; }
+  @keyframes arrive { from { opacity:0; transform:translateY(6px); } }
+
+  /* Loading bar: transform only, never width. */
+  #busy { position:fixed; top:0; left:0; right:0; height:3px; background:var(--green); z-index:10; transform:scaleX(0); transform-origin:left; opacity:0; }
+  #busy.on { opacity:1; transform:scaleX(0.85); transition:transform 2.5s var(--ease-out); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .stagger > *, .flash { animation:none; }
+    #busy.on { transition:none; }
+    .card, .pick a, .btn, .linkbtn, .overview a, details.area > summary, details.area > summary .ic { transition:none; }
+    .card:active, .pick a:active, .overview a:active, .btn:active, .linkbtn:active { transform:none; }
+  }
+  @view-transition { navigation:auto; }
 </style>
 <script type="speculationrules">
 {"prefetch": [{"where": {"and": [{"href_matches": "/*"}, {"not": {"href_matches": "/dev/*"}}]}, "eagerness": "moderate"}]}
@@ -93,10 +165,10 @@
 <div id="busy" aria-hidden="true"></div>
 <main class="app">
 {% if chrome.dev_picker %}<div class="dev"><span>Dev preview · signed in as {{ chrome.viewer_name }}</span><a href="/dev/as">switch person</a></div>{% endif %}
-{% if !chrome.tabs.is_empty() %}<nav class="tabs">{% for t in chrome.tabs %}<a href="{{ t.href }}"{% if t.active %} class="on" aria-current="page"{% endif %}>{{ t.label }}</a>{% endfor %}</nav>{% endif %}
+{% if !chrome.tabs.is_empty() %}<nav class="tabs" aria-label="Main">{% for t in chrome.tabs %}<a href="{{ t.href }}"{% if t.active %} class="on" aria-current="page"{% endif %}><span class="ic" aria-hidden="true">{{ t.icon|safe }}</span>{{ t.label }}</a>{% endfor %}</nav>{% endif %}
 {% if let Some(flash) = chrome.flash %}<div class="flash" role="status">{{ flash }}</div>{% endif %}
 {% block content %}{% endblock %}
-<p class="foot">A tool for discipleship, not a competition or a measure of faith. Only you and your CGL can see your journey.{% if !chrome.tabs.is_empty() %} · <a href="/guide">Guide</a>{% endif %}</p>
+<p class="foot">A tool for discipleship, not a competition or a measure of faith. Only you and your CGL can see your journey.{% if !chrome.tabs.is_empty() %} · <a href="/guide" style="display:inline-flex;align-items:center;gap:4px"><span class="ic" aria-hidden="true">{{ crate::views::icons::GUIDE|safe }}</span>Guide</a>{% endif %}</p>
 </main>
 <script>
   // Progressive enhancement: pages work without this; it only shows that a tap registered.

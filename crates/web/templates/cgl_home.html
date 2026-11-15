@@ -3,9 +3,10 @@
 <h1>Hi {{ first_name }}</h1>
 <p class="sub">Things your members would like to share with you.</p>
 {% if groups.is_empty() %}
-<p class="muted">Nothing waiting. Items your members want to share with you will show here.</p>
+<div class="empty"><span class="ic" aria-hidden="true">{{ crate::views::icons::DONE|safe }}</span><h3>All caught up</h3><p>When members log something to share with you, like a memory verse, it shows up here.</p><a class="btn ghost" href="/members"><span class="ic" aria-hidden="true">{{ crate::views::icons::MEMBERS|safe }}</span>See members</a></div>
 {% else %}
 <p class="muted">Confirming is best done together, at CG.</p>
+<div class="stagger">
 {% for g in groups %}
 <div class="card">
   <div class="card-h"><h3>{{ g.name }}</h3>
@@ -14,7 +15,7 @@
   {% for r in g.rows %}
   <div class="row"><div style="flex:1">
     <div class="what">{{ r.what }}</div>
-    <div class="meta">{{ r.when }}{% if let Some(w) = r.waited %} · <span style="color:var(--amber)">{{ w }}</span>{% endif %}</div>
+    <div class="meta">{{ r.when }}{% if let Some(w) = r.waited %} · <span class="chip wait">{{ w }}</span>{% endif %}</div>
     {% if let Some(n) = r.chat_note %}<div class="note">You: “{{ n }}”</div>{% endif %}
     <div class="btns">
       <form class="inline" method="post" action="/items/{{ r.id }}/confirm"><input type="hidden" name="back" value="/"><button class="btn small">Confirm</button></form>
@@ -28,5 +29,6 @@
   {% endfor %}
 </div>
 {% endfor %}
+</div>
 {% endif %}
 {% endblock %}

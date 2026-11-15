@@ -10,8 +10,8 @@
   {% if field_kind == "text" %}<label for="value">{{ field_name }}</label><input id="value" name="value" required maxlength="120" placeholder="{{ placeholder }}">{% endif %}
   {% if field_kind == "month" %}<label for="value">{{ field_name }}</label><input id="value" name="value" type="month" required value="{{ this_month }}" max="{{ this_month }}">{% endif %}
   {% if field_kind != "month" %}<label for="date">When</label><input id="date" name="date" type="date" required value="{{ today }}" min="{{ min_date }}" max="{{ today }}">{% endif %}
-  {% if show_reflection %}<label for="reflection">Reflection (optional, only you can see this)</label><textarea id="reflection" name="reflection" maxlength="1000" rows="3" placeholder="What is God showing you?"></textarea>{% endif %}
+  {% if show_reflection %}<label for="reflection">Reflection (optional)</label><textarea id="reflection" name="reflection" maxlength="1000" rows="3" placeholder="What is God showing you?" aria-describedby="private"></textarea><p class="muted" id="private" style="display:flex;gap:6px;align-items:center;margin:6px 0 0"><span class="ic" aria-hidden="true">{{ crate::views::icons::LOCK|safe }}</span>Only you can see this</p>{% endif %}
   <p class="muted">{{ hint }}</p>
-  <button class="btn wide">Save</button>
+  <button class="btn wide" style="margin-top:16px">Save</button>
 </form>
 {% endblock %}

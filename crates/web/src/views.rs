@@ -17,7 +17,25 @@ pub struct Chrome {
 pub struct Tab {
     pub label: &'static str,
     pub href: &'static str,
+    /// Inline SVG from `icons`, rendered with `|safe`.
+    pub icon: &'static str,
     pub active: bool,
+}
+
+/// Lucide icons (via Iconify, ISC licence, no attribution needed), one set for the whole app.
+/// They draw with `currentColor`, so they take the colour of the text around them.
+pub mod icons {
+    pub const JOURNEY: &str = include_str!("../templates/icons/route.svg");
+    pub const LOG: &str = include_str!("../templates/icons/circle-plus.svg");
+    pub const MY_LOG: &str = include_str!("../templates/icons/list-checks.svg");
+    pub const CONFIRM: &str = include_str!("../templates/icons/inbox.svg");
+    pub const MEMBERS: &str = include_str!("../templates/icons/users.svg");
+    pub const DELETE: &str = include_str!("../templates/icons/trash-2.svg");
+    pub const CHEVRON: &str = include_str!("../templates/icons/chevron-down.svg");
+    pub const SPROUT: &str = include_str!("../templates/icons/sprout.svg");
+    pub const DONE: &str = include_str!("../templates/icons/circle-check.svg");
+    pub const GUIDE: &str = include_str!("../templates/icons/book-open.svg");
+    pub const LOCK: &str = include_str!("../templates/icons/lock.svg");
 }
 
 /// One row of the overview grid at the top of a journey.
@@ -28,12 +46,15 @@ pub struct OverviewRow {
     pub dots: Vec<bool>,
     /// For areas without stages, e.g. "5 PnP", "3 months", "Baptised".
     pub text: Option<String>,
+    /// Stages reached, for screen readers.
+    pub reached: usize,
 }
 
 pub struct Card {
     pub href: String,
     pub name: String,
-    pub verse: Option<String>,
+    /// The verse text (quoted) and its reference, shown on separate lines.
+    pub verse: Option<(String, String)>,
     pub note: Option<String>,
     /// Stage dots (filled = reached); empty for areas without stages.
     pub dots: Vec<bool>,
@@ -259,10 +280,10 @@ pub fn card(head: CardHead, view: AreaView, months_in_cycle: &[(i32, u8)]) -> Ca
     let mut card = Card {
         href: head.href,
         name: head.name,
-        // Catalogue verses read "text — reference": quote only the text.
+        // Catalogue verses read "text — reference". Shown as two lines, no dash.
         verse: head.verse.map(|v| match v.split_once(" — ") {
-            Some((text, reference)) => format!("“{text}” — {reference}"),
-            None => format!("“{v}”"),
+            Some((text, reference)) => (format!("“{text}”"), reference.to_string()),
+            None => (format!("“{v}”"), String::new()),
         }),
         note: head.note,
         dots: Vec::new(),
@@ -346,5 +367,6 @@ pub fn overview_row(card: &Card) -> OverviewRow {
         name: card.name.clone(),
         dots: card.dots.clone(),
         text,
+        reached: card.dots.iter().filter(|on| **on).count(),
     }
 }

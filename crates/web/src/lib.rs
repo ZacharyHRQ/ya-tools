@@ -175,13 +175,17 @@ impl App {
 
     /// Page chrome with the tabs for the viewer's role; `active` is the current tab's href.
     fn chrome(&self, title: &str, flash: Option<String>, active: &str) -> Chrome {
-        let tabs: &[(&'static str, &'static str)] = match self.me.role() {
-            Role::Member => &[("My journey", "/"), ("Log", "/log"), ("My log", "/mylog")],
+        let tabs: &[(&'static str, &'static str, &'static str)] = match self.me.role() {
+            Role::Member => &[
+                ("My journey", "/", icons::JOURNEY),
+                ("Log", "/log", icons::LOG),
+                ("My log", "/mylog", icons::MY_LOG),
+            ],
             Role::Cgl => &[
-                ("To confirm", "/"),
-                ("Members", "/members"),
-                ("My journey", "/journey"),
-                ("My log", "/mylog"),
+                ("To confirm", "/", icons::CONFIRM),
+                ("Members", "/members", icons::MEMBERS),
+                ("My journey", "/journey", icons::JOURNEY),
+                ("My log", "/mylog", icons::MY_LOG),
             ],
         };
         Chrome {
@@ -191,9 +195,10 @@ impl App {
             flash,
             tabs: tabs
                 .iter()
-                .map(|&(label, href)| Tab {
+                .map(|&(label, href, icon)| Tab {
                     label,
                     href,
+                    icon,
                     active: href == active,
                 })
                 .collect(),
