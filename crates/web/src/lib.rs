@@ -355,6 +355,7 @@ impl App {
         } else {
             None
         };
+        let overall = overall_stage(self.cat, &views);
         let page = JourneyPage {
             chrome: self.chrome(&subject.name, flash, self.tab_for(&subject.id)),
             heading: if own {
@@ -375,12 +376,19 @@ impl App {
             back_href: (!own).then(|| "/members".to_string()),
             own,
             quick: if own { self.quick_logs(&items) } else { Vec::new() },
-            overall: overall_label(overall_stage(self.cat, &views)),
+            road: overall.map_or_else(Vec::new, road),
+            here_label: if own {
+                "You're here".into()
+            } else {
+                format!("{} is here", subject.first_name())
+            },
+            first_step_ahead: overall == Some(0),
             overall_note: if own {
-                "Your lowest stage across the areas with stages, because growth is holistic. Each area is below.".into()
+                "Your overall stage is your lowest stage across the areas, because growth is holistic. Each area is below."
+                    .into()
             } else {
                 format!(
-                    "{}'s lowest stage across the areas with stages. Each area is below.",
+                    "{}'s overall stage is their lowest stage across the areas. Each area is below.",
                     subject.first_name()
                 )
             },

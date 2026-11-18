@@ -3,7 +3,14 @@
 {% if let Some(back) = back_href %}<p><a href="{{ back }}">‹ Back</a></p>{% endif %}
 <h1>{{ heading }}</h1>
 <p class="sub">{{ subtitle }}</p>
-{% if !overall.is_empty() %}<section class="overall" aria-label="Overall stage"><div class="headline">{{ overall }}</div><div class="meta">{{ overall_note }}</div></section>{% endif %}
+{% if !road.is_empty() %}<section class="overall" aria-label="Overall stage">
+  <div class="card-h"><h2>Overall stage</h2><a href="/guide">About the stages ›</a></div>
+  {% if first_step_ahead %}<p class="first-step">{{ here_label }}: the first step is ahead. Reach stage 1 in every area to start the road.</p>{% endif %}
+  <ol class="road">
+  {% for s in road %}<li class="{% if s.reached %}reached{% endif %}{% if s.here %} here{% endif %}"{% if s.here %} aria-current="step"{% endif %}><span class="rdot" aria-hidden="true"></span><span class="rname"><span class="rnum">{{ s.n }}</span> {{ s.name }}</span>{% if s.here %}<span class="chip counts">{{ here_label }}</span>{% endif %}</li>
+  {% endfor %}</ol>
+  <div class="meta">{{ overall_note }}</div>
+</section>{% endif %}
 {% if let Some(lines) = focus %}<section class="focus" aria-label="Your CG together"><div class="meta">Your CG</div>{% for l in lines %}<div>{{ l }}</div>{% endfor %}</section>{% endif %}
 {% if own %}
 <section class="week" aria-label="Your week">

@@ -77,8 +77,13 @@ pub struct JourneyPage {
     /// The viewer's own journey: show "Your week" with check-in and quick-log buttons.
     pub own: bool,
     pub quick: Vec<QuickLog>,
-    /// Design 007: e.g. "Overall: Stage 2 · Growing in devotion".
-    pub overall: String,
+    /// Design 007: the four stages, with the subject's overall stage marked.
+    /// Empty when there are no staged areas.
+    pub road: Vec<RoadStep>,
+    /// "You're here" or "Daniel is here".
+    pub here_label: String,
+    /// The overall stage is 0: show "first step ahead" above the road.
+    pub first_step_ahead: bool,
     pub overall_note: String,
     /// Design 007: the CG's shared focus, on a member's own page only.
     pub focus: Option<Vec<String>>,
@@ -582,4 +587,29 @@ pub fn trend_chart(months: &[(String, usize, Option<f64>)], label: String) -> Tr
         labels: months.iter().enumerate().map(|(i, m)| (cx(i), m.0.clone())).collect(),
         label,
     }
+}
+
+/// One stage on the overall-stage road (the same four stages as the guide).
+pub struct RoadStep {
+    pub n: u8,
+    pub name: &'static str,
+    pub reached: bool,
+    pub here: bool,
+}
+
+/// The four stages with `overall` (0–4) marked.
+pub fn road(overall: u8) -> Vec<RoadStep> {
+    STAGE_NAMES
+        .iter()
+        .enumerate()
+        .map(|(i, &name)| {
+            let n = i as u8 + 1;
+            RoadStep {
+                n,
+                name,
+                reached: n <= overall,
+                here: n == overall,
+            }
+        })
+        .collect()
 }

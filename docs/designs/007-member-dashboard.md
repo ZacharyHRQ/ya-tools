@@ -18,10 +18,18 @@
 
 ## 2. Screens
 
-- **Journey page** (member's own, and the CGL viewing a member): "Overall:
-  Stage 2 · Growing in devotion", or "Overall: first step ahead". Under it:
-  "Your lowest stage across the areas with stages, because growth is
-  holistic. Each area is below."
+- **Journey page** (member's own, and the CGL viewing a member): an
+  "Overall stage" box showing **the same four stages as the guide** as a
+  small road (revised 2026-11-18 from developer feedback).
+  - Stages reached are filled, and the current one is marked "You're here"
+    (or "Daniel is here").
+  - At stage 0 a line reads "the first step is ahead. Reach stage 1 in every
+    area to start the road."
+  - The box links to the guide ("About the stages") and ends: "Your overall
+    stage is your lowest stage across the areas, because growth is holistic.
+    Each area is below."
+  - The CGL's Members tab keeps the one-line "Overall: Stage 1 · Starting
+    out".
 - **Member's own journey:** a green "Your CG" box with "Growing together in:
   Word and Mentoring" and "Room to grow together in: Serving and Equipping".
   It shows no numbers and no names.

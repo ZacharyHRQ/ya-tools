@@ -175,7 +175,9 @@ r=$(post joanna /log for=joanna type=pnp "date=2019-06-02" "request_key=k$RANDOM
 ok "lifetime milestones take earlier dates; per-cycle ones stay in the cycle"
 
 # Design 007 + 008: overall stage, shared focus, CG by area
-expect_contains "$(get daniel /)" "Overall:" "member sees an overall stage"
+page=$(get daniel /)
+expect_contains "$page" "Overall stage" "member sees an overall stage"
+expect_contains "$page" "Becoming a multiplying disciple" "the overall stage shows all four stages"
 expect_contains "$(get grace /members)" "Overall:" "CGL sees each member's overall stage"
 expect_contains "$(get grace /members)" "Your CG by area" "CGL sees the CG by area"
 [[ "$(status daniel /members)" == "404" ]] || fail "members must not see the CG by area"
