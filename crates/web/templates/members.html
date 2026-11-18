@@ -10,4 +10,25 @@
 <a class="card" href="{{ m.href }}"><div class="card-h"><span>{{ m.name }}</span><span class="muted" aria-hidden="true">›</span></div><div class="meta">{{ m.last_updated }}</div></a>
 {% endfor %}
 </div>
+{% if !areas.is_empty() %}
+<h2 class="group-h">Your CG by area</h2>
+<p class="sub">Who's where in each area, so you can see who might value a check-in. Only you see this; members never see each other's progress.</p>
+{% for a in areas %}
+<section class="card garea">
+  <div class="card-h"><h3>{{ a.name }}</h3><span class="meta">{{ a.headline }}</span></div>
+  {% if let Some(s) = a.strip %}
+  <svg class="strip" viewBox="0 0 {{ s.width }} {{ s.height }}" role="img" aria-label="{{ s.label }}">
+    <line class="axis" x1="10" y1="{{ s.axis_y }}" x2="{{ s.width - 10 }}" y2="{{ s.axis_y }}"/>
+    <line class="mean" x1="{{ s.mean_x }}" y1="2" x2="{{ s.mean_x }}" y2="{{ s.axis_y }}"/>
+    {% for (cx, cy) in s.dots %}<circle class="gdot" cx="{{ cx }}" cy="{{ cy }}" r="5.5"/>{% endfor %}
+    {% for (x, t) in s.ticks %}<text class="tick" x="{{ x }}" y="{{ s.height - 3 }}" text-anchor="middle">{{ t }}</text>{% endfor %}
+  </svg>
+  {% endif %}
+  <dl class="grows">
+  {% for (label, names) in a.rows %}{% if !label.is_empty() %}<dt>{{ label }}</dt>{% endif %}<dd>{{ names }}</dd>{% endfor %}
+  </dl>
+  {% if let Some(n) = a.note %}<div class="meta">{{ n }}</div>{% endif %}
+</section>
+{% endfor %}
+{% endif %}
 {% endblock %}

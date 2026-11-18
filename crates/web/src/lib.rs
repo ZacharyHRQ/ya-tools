@@ -13,8 +13,9 @@ use std::sync::OnceLock;
 
 use askama::Template;
 use journey_core::{
-    Action, ActivityType, Actor, Catalogue, Display, Event, EventKind, Field, Item, ItemState, Role, SEED_CATALOGUE,
-    Scope, Source, YearMonth, area_view_for, can, confirm_all_candidates, last_updated, replay,
+    Action, ActivityType, Actor, Catalogue, Display, Event, EventKind, Field, GroupArea, GroupMember, Item, ItemState,
+    Role, SEED_CATALOGUE, Scope, Source, YearMonth, area_view_for, can, confirm_all_candidates, group_area,
+    last_updated, replay,
 };
 use time::{Date, OffsetDateTime, UtcOffset};
 use worker::{Env, Headers, Method, Request, Response, Result, console_error, event};
@@ -377,7 +378,9 @@ impl App {
             return not_found();
         }
         let ids: Vec<&str> = self.led.iter().map(|p| p.id.as_str()).collect();
-        let events = self.store.events_for(&ids).await?;
+        let (events, joined) = futures::join!(self.store.events_for(&ids), self.store.joined_on_many(&ids));
+        let (events, joined) = (events?, joined?);
+        let areas = self.group_cards(&events, &joined);
         let members = self
             .led
             .iter()
@@ -393,7 +396,101 @@ impl App {
         html(MembersPage {
             chrome: self.chrome("Members", None, "/members"),
             members,
+            areas,
         })
+    }
+
+    /// Design 008: the CGL's own CG, area by area. Only members this CGL leads
+    /// today (`self.led`) are ever loaded, so nothing outside the CG can appear.
+    fn group_cards(&self, events: &[journey_core::Event], joined: &[(String, Date)]) -> Vec<GroupCard> {
+        let items = replay(events);
+        let cycle = &self.cat.cycle;
+        let members: Vec<GroupMember> = self
+            .led
+            .iter()
+            .map(|p| GroupMember {
+                id: p.id.clone(),
+                joined: joined
+                    .iter()
+                    .find(|(id, _)| *id == p.id)
+                    .map_or(cycle.start, |(_, d)| *d)
+                    .max(cycle.start),
+            })
+            .collect();
+        let first_names = |ids: &[String]| {
+            ids.iter()
+                .filter_map(|id| self.led.iter().find(|p| p.id == *id))
+                .map(|p| p.first_name().to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let mut cards = Vec::new();
+        for area in &self.cat.areas {
+            if matches!(area.display, Display::Months { .. }) && !self.cat.giving_visible_to_cgl {
+                continue;
+            }
+            let Some(group) = group_area(self.cat, &area.id, &members, &items, cycle) else {
+                continue;
+            };
+            cards.push(match group {
+                GroupArea::Stages {
+                    by_stage,
+                    mean,
+                    defined,
+                } => {
+                    let mut rows: Vec<(String, String)> = (1..by_stage.len())
+                        .filter(|&s| !by_stage[s].is_empty())
+                        .map(|s| (format!("Stage {s} · {}", STAGE_NAMES[s - 1]), first_names(&by_stage[s])))
+                        .collect();
+                    if !by_stage[0].is_empty() {
+                        rows.push(("First step ahead".into(), first_names(&by_stage[0])));
+                    }
+                    let counts: Vec<usize> = by_stage.iter().map(Vec::len).collect();
+                    GroupCard {
+                        name: area.name.clone(),
+                        headline: format!("CG average: stage {mean:.1}"),
+                        strip: Some(strip(&counts, mean)),
+                        rows,
+                        note: match defined {
+                            4.. => None,
+                            3 => Some("Stage 4 is still being defined.".into()),
+                            d => Some(format!("Stages {}–4 are still being defined.", d + 1)),
+                        },
+                    }
+                }
+                GroupArea::YesNo { yes_label, yes, no } => {
+                    let mut rows = Vec::new();
+                    if !yes.is_empty() {
+                        rows.push((yes_label.clone(), first_names(&yes)));
+                    }
+                    if !no.is_empty() {
+                        rows.push(("Not yet".into(), first_names(&no)));
+                    }
+                    GroupCard {
+                        name: area.name.clone(),
+                        headline: format!("{} of {} · {yes_label}", yes.len(), yes.len() + no.len()),
+                        strip: None,
+                        rows,
+                        note: None,
+                    }
+                }
+                GroupArea::Numbers { label, values } => GroupCard {
+                    name: area.name.clone(),
+                    headline: label,
+                    strip: None,
+                    rows: vec![(
+                        String::new(),
+                        values
+                            .iter()
+                            .map(|(id, n)| format!("{} {n}", first_names(std::slice::from_ref(id))))
+                            .collect::<Vec<_>>()
+                            .join(" · "),
+                    )],
+                    note: None,
+                },
+            });
+        }
+        cards
     }
 
     /// Everything the viewer logged for themselves, newest first, with Delete.

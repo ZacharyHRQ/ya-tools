@@ -115,6 +115,62 @@ pub struct CglHomePage {
 pub struct MembersPage {
     pub chrome: Chrome,
     pub members: Vec<MemberRow>,
+    /// Design 008: the CG laid out area by area.
+    pub areas: Vec<GroupCard>,
+}
+
+/// One area of the CGL's "Your CG by area" section.
+pub struct GroupCard {
+    pub name: String,
+    /// e.g. "CG average: stage 1.4", "4 of 6 · Baptised".
+    pub headline: String,
+    pub strip: Option<Strip>,
+    /// (label, first names), e.g. ("Stage 2 · Growing in devotion", "Daniel, Priya").
+    pub rows: Vec<(String, String)>,
+    pub note: Option<String>,
+}
+
+/// A dot strip: one unnamed dot per member at their stage, the CG average as a dashed line.
+pub struct Strip {
+    pub width: u32,
+    pub height: u32,
+    pub axis_y: u32,
+    pub dots: Vec<(u32, u32)>,
+    pub mean_x: u32,
+    pub ticks: Vec<(u32, &'static str)>,
+    pub label: String,
+}
+
+const STRIP_W: u32 = 300;
+const STRIP_PAD: u32 = 20;
+const STRIP_STEP: u32 = 65; // (300 − 2 × 20) / 4
+const DOT_GAP: u32 = 14;
+
+/// Lays out `counts[s]` dots above stage `s` (0–4), stacked bottom-up.
+pub fn strip(counts: &[usize], mean: f64) -> Strip {
+    let tallest = counts.iter().copied().max().unwrap_or(0).max(1) as u32;
+    let axis_y = 10 + tallest * DOT_GAP;
+    let x = |s: f64| STRIP_PAD + (s * STRIP_STEP as f64).round() as u32;
+    let dots = counts
+        .iter()
+        .enumerate()
+        .flat_map(|(s, &n)| (0..n as u32).map(move |k| (s, k)))
+        .map(|(s, k)| (x(s as f64), axis_y - 7 - k * DOT_GAP))
+        .collect();
+    let total: usize = counts.iter().sum();
+    Strip {
+        width: STRIP_W,
+        height: axis_y + 18,
+        axis_y,
+        dots,
+        mean_x: x(mean),
+        ticks: ["Start", "1", "2", "3", "4"]
+            .into_iter()
+            .enumerate()
+            .map(|(s, t)| (x(s as f64), t))
+            .collect(),
+        label: format!("{total} members across stages 0 to 4; CG average stage {mean:.1}"),
+    }
 }
 
 pub struct EntryRow {
@@ -310,7 +366,7 @@ pub struct CardHead {
     pub waiting: Option<String>,
 }
 
-const STAGE_NAMES: [&str; 4] = [
+pub const STAGE_NAMES: [&str; 4] = [
     "Starting out",
     "Growing in devotion",
     "Expanding your reach",

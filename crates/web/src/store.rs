@@ -131,6 +131,32 @@ impl Store {
         Ok(row.and_then(|r| r.joined).as_deref().and_then(parse_date))
     }
 
+    /// `joined_on` for several members in one query: (member id, first join day).
+    pub async fn joined_on_many(&self, member_ids: &[&str]) -> Result<Vec<(String, Date)>> {
+        if member_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        #[derive(Deserialize)]
+        struct Row {
+            person_id: String,
+            joined: String,
+        }
+        let marks = (1..=member_ids.len())
+            .map(|i| format!("?{i}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let sql = format!(
+            "SELECT person_id, MIN(from_date) AS joined FROM cg_memberships
+              WHERE kind = 'member' AND person_id IN ({marks}) GROUP BY person_id"
+        );
+        let args: Vec<JsValue> = member_ids.iter().map(|s| (*s).into()).collect();
+        let rows: Vec<Row> = self.db.prepare(sql).bind(&args)?.all().await?.results()?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|r| Some((r.person_id, parse_date(&r.joined)?)))
+            .collect())
+    }
+
     /// Every event for these members, in recorded order.
     pub async fn events_for(&self, subject_ids: &[&str]) -> Result<Vec<Event>> {
         if subject_ids.is_empty() {

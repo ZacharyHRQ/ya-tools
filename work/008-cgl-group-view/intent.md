@@ -1,6 +1,6 @@
 # 008 – CGL group view: members by stage, box plot per area
 
-**Status:** draft
+**Status:** accepted 2026-11-18 by the developer as product owner. Decisions: `docs/designs/008-cgl-group-view.md` §1
 **Originator:** team answers 2026-11-17 · **Product owner:** TBD (developer acting) · **Date:** 2026-11-18
 **Source:** `work/feedback/2026-11-17-team-answers.md` (D1, D2, ideas 1 and 3);
 drift items 1 and 2 in `work/feedback/2026-11-17-drift.md`.

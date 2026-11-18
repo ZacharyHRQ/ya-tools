@@ -86,6 +86,18 @@
   .overview .cell { width:18px; height:12px; border-radius:3px; background:var(--line); }
   .overview .cell.on { background:var(--green); }
   .overview .txt { color:var(--green); font-weight:600; font-size:13px; }
+  /* Design 008: CG by area (CGL only). */
+  .group-h { margin-top:var(--s6); }
+  .garea h3 { margin:0; font-size:16px; }
+  .garea .card-h .meta { font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .strip { display:block; width:100%; max-width:360px; height:auto; margin:var(--s3) 0 var(--s2); }
+  .strip .axis { stroke:var(--line); stroke-width:2; }
+  .strip .mean { stroke:var(--amber); stroke-width:1.5; stroke-dasharray:3 3; }
+  .strip .gdot { fill:var(--green); }
+  .strip .tick { fill:var(--muted); font-size:11px; }
+  .grows { margin:0; font-size:14px; }
+  .grows dt { color:var(--muted); font-size:12px; margin-top:var(--s2); }
+  .grows dd { margin:2px 0 0; }
 
   /* Buttons */
   .btn { display:inline-flex; align-items:center; justify-content:center; gap:var(--s2); font:inherit; font-size:15px; font-weight:600; min-height:44px; border-radius:var(--r-md); padding:var(--s2) var(--s4); cursor:pointer; border:1px solid var(--green); background:var(--green); color:#fff; text-decoration:none; }
