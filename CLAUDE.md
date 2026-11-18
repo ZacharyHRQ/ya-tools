@@ -52,7 +52,7 @@ HTML. Pure business rules live in `crates/journey-core` (no Worker deps).
 
 ## Glossary
 
-- **YA / BA** – Young Adults / (next stage) BA. The app prepares YA to graduate to BA.
+- **YA / BA** – Young Adults / Brighton Adult. The app guides people through YA into BA.
 - **CG** – Cell Group. **CGL** – Cell Group Leader.
 - **Member / Mobs** – end users; can view and edit only their own profile and progress.
 - **Category** – one of the 9 discipleship areas, each grounded by a bible verse.

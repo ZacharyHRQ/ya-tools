@@ -10,11 +10,15 @@ spiritual worth.
 
 ## Rules
 
-- No leaderboards, rankings, or member-vs-member comparisons — anywhere.
-- Members never see other members' data, including anonymised comparisons.
-- Group averages are for CGLs only, to guide shepherding, not to judge.
+- No leaderboards or rankings — anywhere.
+- Members never see member-vs-member comparisons or other members' progress.
+  Two exceptions (proposed 2026-11-18): the shared CG focus, in words with no
+  numbers or names, and reflections a member chose to share with their CG.
+- CGL-only views may show the CG by name per area and stage, and a box plot
+  with the CG average, to guide shepherding, not to judge. Frame them as "who
+  might value a check-in", never "who is behind".
 - Prefer growth language: "areas to grow", "next step", "strengths".
-  Avoid: "failing", "behind", "score", "rank", "worst".
+  Avoid: "failing", "behind", "catching up", "score", "rank", "worst".
 - Pro-rated targets exist so late joiners are not discouraged — say so in the UI.
 - Pair categories with their bible verse; lead with meaning, not numbers.
 - The disclaimer (tool for discipleship, not a measure of faith) is shown on

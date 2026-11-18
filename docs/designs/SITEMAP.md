@@ -8,7 +8,11 @@ stage of the artifact chain for its intent in `work/`.
 | 001 | — | [work/001-auth-and-roles](../../work/001-auth-and-roles/intent.md) | not drafted |
 | 002 | — | [work/002-category-tier-model](../../work/002-category-tier-model/intent.md) | not drafted (blocked on domain doc) |
 | 004 | [004-activity-log.md](004-activity-log.md) — activity log, Giving (months given), CGL confirmation queue; Cloudflare Workers + D1 · 2026-10-28 · developer | [work/004-activity-log-and-confirmation](../../work/004-activity-log-and-confirmation/intent.md) | accepted (no Goldfish review) |
-| 006 | — | [work/006-pro-rated-tracking](../../work/006-pro-rated-tracking/intent.md) | not drafted |
+| 006 | [006-per-cycle-and-pro-rating.md](006-per-cycle-and-pro-rating.md) — per-cycle vs carry-over counting, pro-rated targets · 2026-11-18 · developer | [work/006-pro-rated-tracking](../../work/006-pro-rated-tracking/intent.md) | accepted (no Goldfish review) |
+| 007 | — | [work/007-member-dashboard](../../work/007-member-dashboard/intent.md) | not drafted |
+| 008 | — | [work/008-cgl-group-view](../../work/008-cgl-group-view/intent.md) | not drafted |
+| 011 | — | [work/011-shared-reflections](../../work/011-shared-reflections/intent.md) | not drafted |
+| 012 | — | [work/012-member-goals](../../work/012-member-goals/intent.md) | not drafted |
 
 Status values: `draft` → `in review` (EGM goldfish) → `accepted` (human) → `implemented`.
 Name files `docs/designs/NNN-slug.md` to match the intent number.
