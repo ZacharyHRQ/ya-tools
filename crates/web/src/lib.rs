@@ -14,7 +14,7 @@ use std::sync::OnceLock;
 use askama::Template;
 use journey_core::{
     Action, ActivityType, Actor, Catalogue, Display, Event, EventKind, Field, Item, ItemState, Role, SEED_CATALOGUE,
-    Scope, Source, YearMonth, area_view, can, confirm_all_candidates, last_updated, replay,
+    Scope, Source, YearMonth, area_view_for, can, confirm_all_candidates, last_updated, replay,
 };
 use time::{Date, OffsetDateTime, UtcOffset};
 use worker::{Env, Headers, Method, Request, Response, Result, console_error, event};
@@ -262,9 +262,15 @@ impl App {
         };
         let own = subject.id == self.me.id;
         let ids = [subject.id.as_str()];
-        let (events, cgl) = futures::join!(self.store.events_for(&ids), self.store.cgl_of(&subject.id, self.today));
+        let (events, cgl, joined) = futures::join!(
+            self.store.events_for(&ids),
+            self.store.cgl_of(&subject.id, self.today),
+            self.store.joined_on(&subject.id)
+        );
         let (items, cgl) = (replay(&events?), cgl?);
-        let months = self.months_so_far();
+        // Design 006: per-cycle targets scale to when the member joined.
+        let joined = joined?.unwrap_or(self.cat.cycle.start).max(self.cat.cycle.start);
+        let months = self.months_so_far(joined);
         let mut cards = Vec::new();
         for area in &self.cat.areas {
             let is_giving = matches!(area.display, Display::Months { .. });
@@ -281,14 +287,25 @@ impl App {
                 (n, true, None) => Some(format!("{n} waiting to share with your CGL")),
                 (n, false, _) => Some(format!("{n} waiting for you to confirm")),
             };
+            let scaled = (joined > self.cat.cycle.start && area.is_pro_rated(self.cat)).then(|| {
+                let who = if own { "you" } else { subject.first_name() };
+                format!(
+                    "Targets are scaled to when {who} joined in {}, so joining partway through is fair.",
+                    joined.month()
+                )
+            });
+            let note = match (area.note.clone(), scaled) {
+                (Some(n), Some(s)) => Some(format!("{n} {s}")),
+                (n, s) => n.or(s),
+            };
             let head = CardHead {
                 href: format!("/areas/{}?for={}", area.id, subject.id),
                 name: area.name.clone(),
                 verse: area.verse.clone(),
-                note: area.note.clone(),
+                note,
                 waiting,
             };
-            if let Some(view) = area_view(self.cat, &area.id, &items, &self.cat.cycle) {
+            if let Some(view) = area_view_for(self.cat, &area.id, &items, &self.cat.cycle, joined) {
                 cards.push(card(head, view, &months));
             }
         }
@@ -970,11 +987,12 @@ impl App {
         (start..=end).contains(&(m.year, m.month))
     }
 
-    /// The cycle's months from its start up to this month, for the Giving ticks.
-    fn months_so_far(&self) -> Vec<(i32, u8)> {
+    /// The cycle's months from `from` (the cycle start or a later join date) up to
+    /// this month, for the Giving ticks.
+    fn months_so_far(&self, from: Date) -> Vec<(i32, u8)> {
         let last = self.today.min(self.cat.cycle.end);
         let mut months = Vec::new();
-        let (mut y, mut m) = (self.cat.cycle.start.year(), self.cat.cycle.start.month() as u8);
+        let (mut y, mut m) = (from.year(), from.month() as u8);
         while (y, m) <= (last.year(), last.month() as u8) {
             months.push((y, m));
             (y, m) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };

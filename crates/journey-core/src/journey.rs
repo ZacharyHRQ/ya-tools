@@ -62,10 +62,23 @@ impl fmt::Display for YearMonth {
     }
 }
 
-/// The view of one area for one member. `items` must belong to that member.
+/// The view of one area for a member who was there from the cycle start (full targets).
+/// `items` must belong to that member.
 pub fn area_view(catalogue: &Catalogue, area_id: &str, items: &[Item], cycle: &Cycle) -> Option<AreaView> {
+    area_view_for(catalogue, area_id, items, cycle, cycle.start)
+}
+
+/// The view of one area for a member who joined on `joined`: per-cycle targets
+/// are scaled to their time in the cycle (design 006).
+pub fn area_view_for(
+    catalogue: &Catalogue,
+    area_id: &str,
+    items: &[Item],
+    cycle: &Cycle,
+    joined: Date,
+) -> Option<AreaView> {
     let area = catalogue.area(area_id)?;
-    let counting = Counting::new(items, cycle);
+    let counting = Counting::new(catalogue, items, cycle, joined);
     Some(match &area.display {
         Display::Stages => stages_view(catalogue, area, &counting),
         Display::Count { activity_type, label } => AreaView::Count {
@@ -96,6 +109,20 @@ pub fn giving_months(items: &[Item], activity_type: &str, cycle: &Cycle) -> BTre
         .collect()
 }
 
+/// A per-cycle target of `n`, scaled to the member's days in the cycle and rounded
+/// up. Never below 1 unless `n` is 0.
+pub fn pro_rated(n: usize, cycle: &Cycle, joined: Date) -> usize {
+    if n == 0 {
+        return 0;
+    }
+    let start = joined.max(cycle.start);
+    let cycle_days = (cycle.end - cycle.start).whole_days() + 1;
+    let active_days = ((cycle.end - start).whole_days() + 1).max(0);
+    // Integer ceiling division; both sides are non-negative.
+    let scaled = (n as i64 * active_days + cycle_days - 1) / cycle_days;
+    (scaled as usize).max(1)
+}
+
 /// When anything was last logged for this member (by them or by their CGL).
 pub fn last_updated(events: &[Event], subject_id: &str) -> Option<OffsetDateTime> {
     events
@@ -114,7 +141,7 @@ fn stages_view(catalogue: &Catalogue, area: &Area, counting: &Counting) -> AreaV
     let next = area.stages.get(reached);
     AreaView::Stages {
         stage: reached as u8,
-        next_step: next.map(|s| s.next_step.clone()),
+        next_step: next.map(|s| fill_target(&s.next_step, s.rule.as_ref(), counting)),
         progress: progress_text(catalogue, area, counting),
         being_defined: next.is_some_and(|s| s.rule.is_none()),
     }
@@ -166,24 +193,69 @@ fn progress_text(catalogue: &Catalogue, area: &Area, counting: &Counting) -> Str
     parts.join(" · ")
 }
 
+/// Replaces `{n}` with the stage's scaled target and `{s}` with a plural "s".
+fn fill_target(text: &str, rule: Option<&Rule>, counting: &Counting) -> String {
+    if !text.contains("{n}") {
+        return text.to_string();
+    }
+    let mut target = None;
+    if let Some(rule) = rule {
+        rule.visit(&mut |r| {
+            if let Rule::Count { activity_type, n } = r
+                && target.is_none()
+                && counting.is_per_cycle(activity_type)
+            {
+                target = Some(counting.target(activity_type, *n));
+            }
+        });
+    }
+    let Some(n) = target else {
+        return text.to_string();
+    };
+    text.replace("{n}", &n.to_string())
+        .replace("{s}", if n == 1 { "" } else { "s" })
+}
+
 enum PartKind {
     Count,
     Distinct,
     Values,
 }
 
-/// The member's counted items inside the cycle, with the questions rules ask of them.
+/// The member's counted items for the cycle, with the questions rules ask of them.
+/// Per-cycle types count inside the cycle only; others count up to its end.
 struct Counting<'a> {
+    catalogue: &'a Catalogue,
+    cycle: Cycle,
+    joined: Date,
     items: Vec<&'a Item>,
 }
 
 impl<'a> Counting<'a> {
-    fn new(items: &'a [Item], cycle: &Cycle) -> Self {
+    fn new(catalogue: &'a Catalogue, items: &'a [Item], cycle: &Cycle, joined: Date) -> Self {
+        let per_cycle = |t: &str| catalogue.activity_type(t).is_some_and(|t| t.per_cycle);
         Counting {
+            catalogue,
+            cycle: *cycle,
+            joined,
             items: items
                 .iter()
-                .filter(|i| i.state == ItemState::Counts && cycle.contains(i.occurred_on))
+                .filter(|i| i.state == ItemState::Counts && i.occurred_on <= cycle.end)
+                .filter(|i| !per_cycle(&i.activity_type) || cycle.contains(i.occurred_on))
                 .collect(),
+        }
+    }
+
+    fn is_per_cycle(&self, activity_type: &str) -> bool {
+        self.catalogue.activity_type(activity_type).is_some_and(|t| t.per_cycle)
+    }
+
+    /// `n` as this member must reach it: pro-rated for per-cycle types.
+    fn target(&self, activity_type: &str, n: usize) -> usize {
+        if self.is_per_cycle(activity_type) {
+            pro_rated(n, &self.cycle, self.joined)
+        } else {
+            n
         }
     }
 
@@ -220,7 +292,7 @@ impl<'a> Counting<'a> {
 
     fn meets(&self, rule: &Rule) -> bool {
         match rule {
-            Rule::Count { activity_type, n } => self.count(activity_type) >= *n,
+            Rule::Count { activity_type, n } => self.count(activity_type) >= self.target(activity_type, *n),
             Rule::Distinct { activity_type, n } => self.distinct(activity_type) >= *n,
             Rule::Has { activity_type, value } => self.has(activity_type, value.as_deref()),
             Rule::AllOf(rules) => rules.iter().all(|r| self.meets(r)),

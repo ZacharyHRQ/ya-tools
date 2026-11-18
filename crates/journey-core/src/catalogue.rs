@@ -131,8 +131,25 @@ pub struct ActivityType {
     /// Offered in the weekly check-in (things people typically do in a week or month).
     #[serde(default)]
     pub weekly: bool,
+    /// Counts fresh each cycle, with pro-rated targets (design 006). Other types
+    /// count whenever they happened.
+    #[serde(default)]
+    pub per_cycle: bool,
     #[serde(default)]
     pub retired: bool,
+}
+
+impl Area {
+    /// A staged area whose rules use a per-cycle type, so its targets are pro-rated.
+    pub fn is_pro_rated(&self, catalogue: &Catalogue) -> bool {
+        matches!(self.display, Display::Stages)
+            && self
+                .stages
+                .iter()
+                .filter_map(|s| s.rule.as_ref())
+                .flat_map(Rule::activity_types)
+                .any(|t| catalogue.activity_type(t).is_some_and(|t| t.per_cycle))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

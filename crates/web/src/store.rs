@@ -116,6 +116,21 @@ impl Store {
             .await
     }
 
+    /// The day `member_id` first joined a CG (design 006). `None` if never a member.
+    pub async fn joined_on(&self, member_id: &str) -> Result<Option<Date>> {
+        #[derive(Deserialize)]
+        struct Row {
+            joined: Option<String>,
+        }
+        let row: Option<Row> = self
+            .db
+            .prepare("SELECT MIN(from_date) AS joined FROM cg_memberships WHERE person_id = ?1 AND kind = 'member'")
+            .bind(&[member_id.into()])?
+            .first(None)
+            .await?;
+        Ok(row.and_then(|r| r.joined).as_deref().and_then(parse_date))
+    }
+
     /// Every event for these members, in recorded order.
     pub async fn events_for(&self, subject_ids: &[&str]) -> Result<Vec<Event>> {
         if subject_ids.is_empty() {

@@ -14,7 +14,7 @@ pub use catalogue::{ActivityType, Area, Catalogue, CatalogueError, Cycle, Displa
 pub use events::{
     Event, EventKind, Item, ItemState, NotAllowed, Note, Source, confirm_all_candidates, next_state, replay,
 };
-pub use journey::{AreaView, YearMonth, area_view, giving_months, last_updated};
+pub use journey::{AreaView, YearMonth, area_view, area_view_for, giving_months, last_updated, pro_rated};
 
 /// The seed catalogue shipped with the app (`catalogue/catalogue.toml`).
 pub const SEED_CATALOGUE: &str = include_str!("../../../catalogue/catalogue.toml");

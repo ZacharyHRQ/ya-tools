@@ -351,7 +351,7 @@ pub fn card(head: CardHead, view: AreaView, months_in_cycle: &[(i32, u8)]) -> Ca
             card.next_step = Some(match next_step {
                 Some(_) if being_defined => "The next stage is still being defined.".to_string(),
                 Some(s) => format!("Next step: {s}"),
-                None => "You've walked every stage in this area this cycle.".to_string(),
+                None => "You've walked every stage in this area.".to_string(),
             });
         }
         AreaView::Count { label, n } => card.headline = format!("{label}: {n}"),

@@ -10,6 +10,9 @@
 # A stage without `rule` is "still being defined"; no later stage may have a rule.
 # Activity type ids are permanent: retire them (retired = true), never delete or reuse.
 # weekly = true puts a type in the weekly check-in.
+# per_cycle = true: counts fresh each cycle, and `count` targets are pro-rated to
+#   the member's time in the cycle (design 006). Other types count whenever they
+#   happened. A stage's next_step may use {n} (scaled target) and {s} (plural).
 
 giving_visible_to_cgl = false   # open question in design 004: default is member-only
 
@@ -45,7 +48,6 @@ rule = { all_of = [ { distinct = { type = "gospel", n = 4 } }, { distinct = { ty
 id = "membership"
 name = "Membership"
 verse = "So in Christ we, though many, form one body. — Romans 12:5"
-note = "How this area is staged is still being decided."
 display = { kind = "yes_no", activity_type = "baptised", yes = "Baptised", no = "Not yet baptised" }
 
 [[areas]]
@@ -58,7 +60,6 @@ display = { kind = "months", activity_type = "gave" }
 id = "serving"
 name = "Serving"
 verse = "Serve one another humbly in love. — Galatians 5:13"
-note = "Stages 3–4 are still being defined."
 display = { kind = "stages" }
 
 [[areas.stages]]
@@ -69,11 +70,14 @@ rule = { all_of = [ { has = { type = "served", value = "CG" } }, { has = { type 
 next_step = "Serve in your Zone and at Sunday Service"
 rule = { all_of = [ { has = { type = "served", value = "Zone" } }, { has = { type = "served", value = "Sunday Service" } } ] }
 
+# Stages 2–4 share one rule (domain §2, Q10).
 [[areas.stages]]
-next_step = "Stage 3 is still being defined"
+next_step = "Serve in your Zone and at Sunday Service"
+rule = { all_of = [ { has = { type = "served", value = "Zone" } }, { has = { type = "served", value = "Sunday Service" } } ] }
 
 [[areas.stages]]
-next_step = "Stage 4 is still being defined"
+next_step = "Serve in your Zone and at Sunday Service"
+rule = { all_of = [ { has = { type = "served", value = "Zone" } }, { has = { type = "served", value = "Sunday Service" } } ] }
 
 [[areas]]
 id = "mentoring"
@@ -116,7 +120,7 @@ next_step = "Attend 1 Equipping lesson"
 rule = { count = { type = "lesson", n = 1 } }
 
 [[areas.stages]]
-next_step = "Attend 3 Equipping lessons"
+next_step = "Attend {n} Equipping lesson{s}"
 rule = { count = { type = "lesson", n = 3 } }
 
 [[areas.stages]]
@@ -233,6 +237,7 @@ label = "Baptised"
 [[activity_types]]
 id = "gave"
 weekly = true
+per_cycle = true
 area = "giving"
 label = "I gave this month"
 short_label = "Gave this month"
@@ -266,6 +271,7 @@ field = { kind = "pick", options = ["Begin 1", "Begin 2", "Begin 3", "Begin 4"] 
 [[activity_types]]
 id = "pnp"
 weekly = true
+per_cycle = true
 area = "prayer"
 label = "Attended PnP"
 short_label = "PnP"
@@ -274,6 +280,7 @@ hint = "PnP: the church's prayer meeting."
 [[activity_types]]
 id = "lesson"
 weekly = true
+per_cycle = true
 area = "equipping"
 label = "Attended an Equipping lesson"
 short_label = "Equipping"
