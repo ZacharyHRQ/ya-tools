@@ -1,6 +1,6 @@
 # 007 – Member dashboard: overall stage and shared CG focus
 
-**Status:** draft
+**Status:** accepted 2026-11-18 by the developer as product owner. Decisions: `docs/designs/007-member-dashboard.md` §1
 **Originator:** team answers 2026-11-17 · **Product owner:** TBD (developer acting) · **Date:** 2026-11-18
 **Source:** `work/feedback/2026-11-17-team-answers.md` (D3, D5, Q-A);
 drift items 3 and 5 in `work/feedback/2026-11-17-drift.md`.

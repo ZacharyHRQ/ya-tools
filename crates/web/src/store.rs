@@ -1,6 +1,6 @@
 //! The only module that talks to D1.
 
-use journey_core::{Event, EventKind, Role, Source};
+use journey_core::{Event, EventKind, GoalEvent, GoalEventKind, Horizon, Role, Source};
 use serde::Deserialize;
 use time::{Date, OffsetDateTime};
 use worker::wasm_bindgen::JsValue;
@@ -98,6 +98,26 @@ impl Store {
             .results()
     }
 
+    /// Everyone who is a member of `member_id`'s current CG(s) today, including
+    /// `member_id`, sorted by name. Used only to work out the shared focus (design 007).
+    pub async fn cg_mates(&self, member_id: &str, today: Date) -> Result<Vec<Person>> {
+        self.db
+            .prepare(
+                "SELECT DISTINCT p.id, p.name, p.role
+                   FROM cg_memberships me
+                   JOIN cg_memberships m ON m.cg_id = me.cg_id AND m.kind = 'member'
+                   JOIN people p ON p.id = m.person_id
+                  WHERE me.person_id = ?1 AND me.kind = 'member'
+                    AND me.from_date <= ?2 AND (me.to_date IS NULL OR me.to_date >= ?2)
+                    AND m.from_date <= ?2 AND (m.to_date IS NULL OR m.to_date >= ?2)
+                  ORDER BY p.name",
+            )
+            .bind(&[member_id.into(), today.to_string().into()])?
+            .all()
+            .await?
+            .results()
+    }
+
     /// The CGL of `member_id`'s current CG, if any.
     pub async fn cgl_of(&self, member_id: &str, today: Date) -> Result<Option<Person>> {
         self.db
@@ -155,6 +175,127 @@ impl Store {
             .into_iter()
             .filter_map(|r| Some((r.person_id, parse_date(&r.joined)?)))
             .collect())
+    }
+
+    /// Design 011: marks a reflection as shared with the member's CG. Append-only.
+    pub async fn share_reflection(&self, item_id: &str, subject_id: &str, at: OffsetDateTime) -> Result<()> {
+        self.db
+            .prepare(
+                "INSERT INTO reflection_shares (item_id, subject_id, recorded_at) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (item_id) DO NOTHING",
+            )
+            .bind(&[
+                item_id.into(),
+                subject_id.into(),
+                JsValue::from((at.unix_timestamp_nanos() / 1_000_000) as f64),
+            ])?
+            .run()
+            .await?;
+        Ok(())
+    }
+
+    /// Design 011: item ids of the shared reflections of these members.
+    pub async fn shared_items(&self, subject_ids: &[&str]) -> Result<std::collections::HashSet<String>> {
+        if subject_ids.is_empty() {
+            return Ok(Default::default());
+        }
+        #[derive(Deserialize)]
+        struct Row {
+            item_id: String,
+        }
+        let marks = (1..=subject_ids.len())
+            .map(|i| format!("?{i}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let sql = format!("SELECT item_id FROM reflection_shares WHERE subject_id IN ({marks})");
+        let args: Vec<JsValue> = subject_ids.iter().map(|s| (*s).into()).collect();
+        let rows: Vec<Row> = self.db.prepare(sql).bind(&args)?.all().await?.results()?;
+        Ok(rows.into_iter().map(|r| r.item_id).collect())
+    }
+
+    /// Design 012: one member's goal events, in recorded order.
+    pub async fn goal_events(&self, member_id: &str) -> Result<Vec<GoalEvent>> {
+        #[derive(Deserialize)]
+        struct Row {
+            id: String,
+            goal_id: String,
+            member_id: String,
+            kind: String,
+            horizon: Option<String>,
+            period: Option<String>,
+            text: Option<String>,
+            area: Option<String>,
+            recorded_at: f64,
+        }
+        let rows: Vec<Row> = self
+            .db
+            .prepare(
+                "SELECT id, goal_id, member_id, kind, horizon, period, text, area, recorded_at
+                   FROM goal_events WHERE member_id = ?1 ORDER BY seq",
+            )
+            .bind(&[member_id.into()])?
+            .all()
+            .await?
+            .results()?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|r| {
+                Some(GoalEvent {
+                    id: r.id,
+                    goal_id: r.goal_id,
+                    member_id: r.member_id,
+                    kind: match r.kind.as_str() {
+                        "set" => GoalEventKind::Set,
+                        "done" => GoalEventKind::Done,
+                        "let_go" => GoalEventKind::LetGo,
+                        _ => return None,
+                    },
+                    horizon: match r.horizon.as_deref() {
+                        Some("month") => Some(Horizon::Month),
+                        Some("year") => Some(Horizon::Year),
+                        _ => None,
+                    },
+                    period: r.period,
+                    text: r.text,
+                    area: r.area,
+                    recorded_at: OffsetDateTime::from_unix_timestamp_nanos(r.recorded_at as i128 * 1_000_000).ok()?,
+                })
+            })
+            .collect())
+    }
+
+    /// Design 012: appends one goal event.
+    pub async fn append_goal_event(&self, e: &GoalEvent) -> Result<()> {
+        let opt = |v: &Option<String>| v.as_deref().map_or(JsValue::NULL, JsValue::from);
+        let kind = match e.kind {
+            GoalEventKind::Set => "set",
+            GoalEventKind::Done => "done",
+            GoalEventKind::LetGo => "let_go",
+        };
+        let horizon = match e.horizon {
+            Some(Horizon::Month) => JsValue::from("month"),
+            Some(Horizon::Year) => JsValue::from("year"),
+            None => JsValue::NULL,
+        };
+        self.db
+            .prepare(
+                "INSERT INTO goal_events (id, goal_id, member_id, kind, horizon, period, text, area, recorded_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            )
+            .bind(&[
+                e.id.as_str().into(),
+                e.goal_id.as_str().into(),
+                e.member_id.as_str().into(),
+                kind.into(),
+                horizon,
+                opt(&e.period),
+                opt(&e.text),
+                opt(&e.area),
+                JsValue::from((e.recorded_at.unix_timestamp_nanos() / 1_000_000) as f64),
+            ])?
+            .run()
+            .await?;
+        Ok(())
     }
 
     /// Every event for these members, in recorded order.

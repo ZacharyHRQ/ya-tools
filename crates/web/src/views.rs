@@ -77,6 +77,13 @@ pub struct JourneyPage {
     /// The viewer's own journey: show "Your week" with check-in and quick-log buttons.
     pub own: bool,
     pub quick: Vec<QuickLog>,
+    /// Design 007: e.g. "Overall: Stage 2 · Growing in devotion".
+    pub overall: String,
+    pub overall_note: String,
+    /// Design 007: the CG's shared focus, on a member's own page only.
+    pub focus: Option<Vec<String>>,
+    /// Design 012: the viewer's own current goals (named for the shared goal_list.html).
+    pub current: Vec<GoalRow>,
     pub overview: Vec<OverviewRow>,
     pub cards: Vec<Card>,
 }
@@ -99,6 +106,8 @@ pub struct QueueGroup {
 pub struct MemberRow {
     pub href: String,
     pub name: String,
+    /// Design 007, e.g. "Overall: Stage 1 · Starting out".
+    pub overall: String,
     pub last_updated: String,
 }
 
@@ -115,6 +124,8 @@ pub struct CglHomePage {
 pub struct MembersPage {
     pub chrome: Chrome,
     pub members: Vec<MemberRow>,
+    /// Design 007: the shared focus members of this CG see (`None` below the minimum size).
+    pub focus: Option<Vec<String>>,
     /// Design 008: the CG laid out area by area.
     pub areas: Vec<GroupCard>,
 }
@@ -180,8 +191,9 @@ pub struct EntryRow {
     pub chip: String,
     pub chip_class: &'static str,
     pub note: Option<String>,
-    /// The member's own reflection; only set when the viewer is that member.
+    /// The member's reflection: set for the member, or for their CGL when shared (design 011).
     pub reflection: Option<String>,
+    pub reflection_shared: bool,
     pub struck: bool,
     pub can_withdraw: bool,
     pub can_void: bool,
@@ -197,6 +209,7 @@ pub struct MyLogRow {
     pub chip_class: &'static str,
     pub note: Option<String>,
     pub reflection: Option<String>,
+    pub reflection_shared: bool,
     pub can_delete: bool,
 }
 
@@ -244,6 +257,8 @@ pub struct LogPickPage {
 #[derive(Template)]
 #[template(path = "log_form.html")]
 pub struct LogFormPage {
+    /// Design 011: a member logging for themselves may share their reflection with their CG.
+    pub show_share: bool,
     pub chrome: Chrome,
     pub heading: String,
     pub for_id: String,
@@ -467,4 +482,38 @@ pub fn overview_row(card: &Card) -> OverviewRow {
         text,
         reached: card.dots.iter().filter(|on| **on).count(),
     }
+}
+
+/// Design 011: a reflection someone in the CG chose to share.
+pub struct SharedRow {
+    pub who: String,
+    pub what: String,
+    pub when: String,
+    pub text: String,
+}
+
+#[derive(Template)]
+#[template(path = "cg.html")]
+pub struct CgPage {
+    pub chrome: Chrome,
+    pub rows: Vec<SharedRow>,
+}
+
+/// Design 012: one goal, as its member sees it.
+pub struct GoalRow {
+    pub id: String,
+    pub text: String,
+    /// "This month", "This year", "November 2026", "2025".
+    pub when: String,
+    pub open: bool,
+    pub done: bool,
+}
+
+#[derive(Template)]
+#[template(path = "goals.html")]
+pub struct GoalsPage {
+    pub chrome: Chrome,
+    pub current: Vec<GoalRow>,
+    pub earlier: Vec<GoalRow>,
+    pub back_href: String,
 }

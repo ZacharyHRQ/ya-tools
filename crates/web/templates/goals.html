@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<p><a href="{{ back_href }}">‹ Back</a></p>
+<h1>Your goals</h1>
+<p class="sub">Set your own goals for this month and this year. Only you can see them.</p>
+<form method="post" action="/goals" class="card goal-form">
+  <label for="text">A goal</label>
+  <input id="text" name="text" required maxlength="160" placeholder="e.g. Finish the book of Acts">
+  <fieldset class="share"><legend class="sr">For when</legend>
+    <label><input type="radio" name="horizon" value="month" checked> This month</label>
+    <label><input type="radio" name="horizon" value="year"> This year</label>
+  </fieldset>
+  <button class="btn">Add goal</button>
+</form>
+{% include "goal_list.html" %}
+{% if !earlier.is_empty() %}
+<h2>Earlier goals</h2>
+<div class="card">
+{% for g in earlier %}
+<div class="row"><div><div class="what">{% if g.done %}✓ {% endif %}{{ g.text }}</div><div class="meta">{{ g.when }}</div></div></div>
+{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

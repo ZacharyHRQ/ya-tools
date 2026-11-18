@@ -13,9 +13,10 @@ use std::sync::OnceLock;
 
 use askama::Template;
 use journey_core::{
-    Action, ActivityType, Actor, Catalogue, Display, Event, EventKind, Field, GroupArea, GroupMember, Item, ItemState,
-    Role, SEED_CATALOGUE, Scope, Source, YearMonth, area_view_for, can, confirm_all_candidates, group_area,
-    last_updated, replay,
+    Action, ActivityType, Actor, AreaView, Catalogue, CgFocus, Display, Event, EventKind, FOCUS_MIN_MEMBERS, Field,
+    Goal, GoalEvent, GoalEventKind, GoalState, GroupArea, GroupMember, Horizon, Item, ItemState, Role, SEED_CATALOGUE,
+    Scope, Source, YearMonth, area_view_for, can, cg_focus, confirm_all_candidates, group_area, last_updated,
+    overall_stage, replay, replay_goals,
 };
 use time::{Date, OffsetDateTime, UtcOffset};
 use worker::{Env, Headers, Method, Request, Response, Result, console_error, event};
@@ -94,6 +95,14 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
             app.checkin(&form).await
         }
         (Method::Get, ["members"]) => app.members().await,
+        (Method::Get, ["cg"]) => app.cg().await,
+        (Method::Get, ["goals"]) => app.goals_page().await,
+        (Method::Post, ["goals"]) => {
+            let form = req.form_data().await?;
+            let field = |k: &str| form.get_field(k).unwrap_or_default();
+            app.set_goal(&field("text"), &field("horizon")).await
+        }
+        (Method::Post, ["goals", id, action]) => app.close_goal(id, action).await,
         (Method::Get, ["members", id]) => app.journey(id, flash).await,
         (Method::Post, ["members", id, "confirm-all"]) => app.confirm_all(id).await,
         (Method::Get, ["areas", area]) => app.area(area, query.get("for").map(String::as_str), flash).await,
@@ -117,7 +126,10 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
                 &field("value"),
                 &field("date"),
                 &field("request_key"),
-                &field("reflection"),
+                Reflection {
+                    text: &field("reflection"),
+                    share: field("share") == "cg",
+                },
             )
             .await
         }
@@ -131,6 +143,21 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
     }
 }
 
+/// What a member wrote when logging, and whether they shared it with their CG (design 011).
+struct Reflection<'a> {
+    text: &'a str,
+    share: bool,
+}
+/// "Overall: Stage 2 · Growing in devotion" (design 007).
+fn overall_label(stage: Option<u8>) -> String {
+    match stage {
+        None => String::new(),
+        Some(0) => "Overall: first step ahead".into(),
+        Some(s) => format!("Overall: Stage {s} · {}", STAGE_NAMES[s as usize - 1]),
+    }
+}
+/// The earliest date a lifetime milestone (not per cycle) may be logged with.
+const EARLIEST_LIFETIME_DATE: Date = time::macros::date!(1950 - 01 - 01);
 /// Everything known about the person asking, for one request.
 struct App {
     store: Store,
@@ -194,12 +221,14 @@ impl App {
                 ("My journey", "/", icons::JOURNEY),
                 ("Log", "/log", icons::LOG),
                 ("My log", "/mylog", icons::MY_LOG),
+                ("Our CG", "/cg", icons::MEMBERS),
             ],
             Role::Cgl => &[
                 ("To confirm", "/", icons::CONFIRM),
                 ("Members", "/members", icons::MEMBERS),
                 ("My journey", "/journey", icons::JOURNEY),
                 ("My log", "/mylog", icons::MY_LOG),
+                ("Our CG", "/cg", icons::SPROUT),
             ],
         };
         Chrome {
@@ -273,6 +302,7 @@ impl App {
         let joined = joined?.unwrap_or(self.cat.cycle.start).max(self.cat.cycle.start);
         let months = self.months_so_far(joined);
         let mut cards = Vec::new();
+        let mut views = Vec::new();
         for area in &self.cat.areas {
             let is_giving = matches!(area.display, Display::Months { .. });
             if is_giving && !self.can(Action::ViewGiving, &subject.id, None) {
@@ -307,10 +337,24 @@ impl App {
                 waiting,
             };
             if let Some(view) = area_view_for(self.cat, &area.id, &items, &self.cat.cycle, joined) {
+                views.push((area.id.clone(), view.clone()));
                 cards.push(card(head, view, &months));
             }
         }
         let overview = cards.iter().map(overview_row).collect();
+        // Design 012: the viewer's own current goals. Goals are private to the member.
+        let current = if own {
+            self.goal_rows(&replay_goals(&self.store.goal_events(&self.me.id).await?))
+                .0
+        } else {
+            Vec::new()
+        };
+        // Design 007: the shared focus is shown to members on their own page.
+        let focus = if own && self.me.role() == Role::Member {
+            self.member_focus().await?
+        } else {
+            None
+        };
         let page = JourneyPage {
             chrome: self.chrome(&subject.name, flash, self.tab_for(&subject.id)),
             heading: if own {
@@ -331,6 +375,17 @@ impl App {
             back_href: (!own).then(|| "/members".to_string()),
             own,
             quick: if own { self.quick_logs(&items) } else { Vec::new() },
+            overall: overall_label(overall_stage(self.cat, &views)),
+            overall_note: if own {
+                "Your lowest stage across the areas with stages, because growth is holistic. Each area is below.".into()
+            } else {
+                format!(
+                    "{}'s lowest stage across the areas with stages. Each area is below.",
+                    subject.first_name()
+                )
+            },
+            focus,
+            current,
             overview,
             cards,
         };
@@ -380,15 +435,22 @@ impl App {
         let ids: Vec<&str> = self.led.iter().map(|p| p.id.as_str()).collect();
         let (events, joined) = futures::join!(self.store.events_for(&ids), self.store.joined_on_many(&ids));
         let (events, joined) = (events?, joined?);
-        let areas = self.group_cards(&events, &joined);
+        let items = replay(&events);
+        let cg = self.group_members(&self.led, &joined);
+        let groups = self.group_areas(&cg, &items);
+        let focus = cg_focus(&groups, cg.len()).map(|f| self.focus_lines(&f));
         let members = self
             .led
             .iter()
-            .map(|person| {
+            .zip(&cg)
+            .map(|(person, m)| {
+                let own: Vec<Item> = items.iter().filter(|i| i.subject_id == person.id).cloned().collect();
+                let overall = overall_stage(self.cat, &self.member_views(&own, m.joined));
                 let last = last_updated(&events, &person.id).map(|t| fmt_date(self.local_date(t)));
                 MemberRow {
                     href: format!("/members/{}", person.id),
                     name: person.name.clone(),
+                    overall: overall_label(overall),
                     last_updated: last.map_or("Nothing logged yet".into(), |d| format!("Last updated {d}")),
                 }
             })
@@ -396,27 +458,93 @@ impl App {
         html(MembersPage {
             chrome: self.chrome("Members", None, "/members"),
             members,
-            areas,
+            focus,
+            areas: self.group_cards(groups),
         })
     }
 
-    /// Design 008: the CGL's own CG, area by area. Only members this CGL leads
-    /// today (`self.led`) are ever loaded, so nothing outside the CG can appear.
-    fn group_cards(&self, events: &[journey_core::Event], joined: &[(String, Date)]) -> Vec<GroupCard> {
-        let items = replay(events);
-        let cycle = &self.cat.cycle;
-        let members: Vec<GroupMember> = self
-            .led
+    /// `people` with their join dates (design 006), in the same order.
+    fn group_members(&self, people: &[Person], joined: &[(String, Date)]) -> Vec<GroupMember> {
+        let start = self.cat.cycle.start;
+        people
             .iter()
             .map(|p| GroupMember {
                 id: p.id.clone(),
                 joined: joined
                     .iter()
                     .find(|(id, _)| *id == p.id)
-                    .map_or(cycle.start, |(_, d)| *d)
-                    .max(cycle.start),
+                    .map_or(start, |(_, d)| *d)
+                    .max(start),
             })
-            .collect();
+            .collect()
+    }
+
+    /// Every area's spread across `members`, in catalogue order.
+    fn group_areas(&self, members: &[GroupMember], items: &[Item]) -> Vec<(String, GroupArea)> {
+        self.cat
+            .areas
+            .iter()
+            .filter_map(|a| {
+                Some((
+                    a.id.clone(),
+                    group_area(self.cat, &a.id, members, items, &self.cat.cycle)?,
+                ))
+            })
+            .collect()
+    }
+
+    /// One member's view of every area. `items` must be theirs only.
+    fn member_views(&self, items: &[Item], joined: Date) -> Vec<(String, AreaView)> {
+        self.cat
+            .areas
+            .iter()
+            .filter_map(|a| {
+                Some((
+                    a.id.clone(),
+                    area_view_for(self.cat, &a.id, items, &self.cat.cycle, joined)?,
+                ))
+            })
+            .collect()
+    }
+
+    /// Design 007: "Growing together in …" / "Room to grow together in …".
+    fn focus_lines(&self, focus: &CgFocus) -> Vec<String> {
+        let names = |ids: &[String]| {
+            let names: Vec<&str> = ids
+                .iter()
+                .filter_map(|id| self.cat.area(id))
+                .map(|a| a.name.as_str())
+                .collect();
+            names.join(" and ")
+        };
+        let mut lines = Vec::new();
+        if !focus.growing.is_empty() {
+            lines.push(format!("Growing together in: {}", names(&focus.growing)));
+        }
+        if !focus.room.is_empty() {
+            lines.push(format!("Room to grow together in: {}", names(&focus.room)));
+        }
+        lines
+    }
+
+    /// Design 007: the shared focus of the member's own CG, or `None` for a CG
+    /// below the minimum size. Only area names leave this function.
+    async fn member_focus(&self) -> Result<Option<Vec<String>>> {
+        let mates = self.store.cg_mates(&self.me.id, self.today).await?;
+        if mates.len() < FOCUS_MIN_MEMBERS {
+            return Ok(None);
+        }
+        let ids: Vec<&str> = mates.iter().map(|p| p.id.as_str()).collect();
+        let (events, joined) = futures::join!(self.store.events_for(&ids), self.store.joined_on_many(&ids));
+        let items = replay(&events?);
+        let cg = self.group_members(&mates, &joined?);
+        let groups = self.group_areas(&cg, &items);
+        Ok(cg_focus(&groups, cg.len()).map(|f| self.focus_lines(&f)))
+    }
+
+    /// Design 008: the CGL's own CG, area by area. Only members this CGL leads
+    /// today (`self.led`) are ever loaded, so nothing outside the CG can appear.
+    fn group_cards(&self, groups: Vec<(String, GroupArea)>) -> Vec<GroupCard> {
         let first_names = |ids: &[String]| {
             ids.iter()
                 .filter_map(|id| self.led.iter().find(|p| p.id == *id))
@@ -425,13 +553,13 @@ impl App {
                 .join(", ")
         };
         let mut cards = Vec::new();
-        for area in &self.cat.areas {
+        for (area_id, group) in groups {
+            let Some(area) = self.cat.area(&area_id) else {
+                continue;
+            };
             if matches!(area.display, Display::Months { .. }) && !self.cat.giving_visible_to_cgl {
                 continue;
             }
-            let Some(group) = group_area(self.cat, &area.id, &members, &items, cycle) else {
-                continue;
-            };
             cards.push(match group {
                 GroupArea::Stages {
                     by_stage,
@@ -493,11 +621,145 @@ impl App {
         cards
     }
 
+    /// Design 012: (current, earlier) goal rows, newest first.
+    fn goal_rows(&self, goals: &[Goal]) -> (Vec<GoalRow>, Vec<GoalRow>) {
+        let (mut current, mut earlier) = (Vec::new(), Vec::new());
+        for g in goals.iter().rev().filter(|g| g.state != GoalState::LetGo) {
+            let is_current = g.is_current(self.today);
+            let when = match (g.horizon, is_current) {
+                (Horizon::Month, true) => "This month".to_string(),
+                (Horizon::Year, true) => "This year".to_string(),
+                (Horizon::Month, false) => YearMonth::parse(&g.period).map_or(g.period.clone(), |m| {
+                    time::Month::try_from(m.month).map_or(g.period.clone(), |name| format!("{name} {}", m.year))
+                }),
+                (Horizon::Year, false) => g.period.clone(),
+            };
+            let row = GoalRow {
+                id: g.id.clone(),
+                text: g.text.clone(),
+                when,
+                open: g.state == GoalState::Open && is_current,
+                done: g.state == GoalState::Done,
+            };
+            if is_current {
+                current.push(row);
+            } else {
+                earlier.push(row);
+            }
+        }
+        (current, earlier)
+    }
+
+    async fn goals_page(&self) -> Result<Response> {
+        let goals = replay_goals(&self.store.goal_events(&self.me.id).await?);
+        let (current, earlier) = self.goal_rows(&goals);
+        let home = self.tab_for(&self.me.id);
+        html(GoalsPage {
+            chrome: self.chrome("Your goals", None, home),
+            current,
+            earlier,
+            back_href: home.to_string(),
+        })
+    }
+
+    async fn set_goal(&self, text: &str, horizon: &str) -> Result<Response> {
+        let text: String = text.trim().chars().take(160).collect();
+        let horizon = match horizon {
+            "year" => Horizon::Year,
+            _ => Horizon::Month,
+        };
+        if text.is_empty() {
+            return message(400, "Please check that", "Please write your goal.");
+        }
+        let id = uuid::Uuid::new_v4().to_string();
+        self.store
+            .append_goal_event(&GoalEvent {
+                id: id.clone(),
+                goal_id: id,
+                member_id: self.me.id.clone(),
+                kind: GoalEventKind::Set,
+                horizon: Some(horizon),
+                period: Some(horizon.period(self.today)),
+                text: Some(text),
+                area: None,
+                recorded_at: self.now,
+            })
+            .await?;
+        redirect("/goals", None)
+    }
+
+    /// Done or "let it go", on the viewer's own open goal only.
+    async fn close_goal(&self, goal_id: &str, action: &str) -> Result<Response> {
+        let kind = match action {
+            "done" => GoalEventKind::Done,
+            "let-go" => GoalEventKind::LetGo,
+            _ => return not_found(),
+        };
+        let goals = replay_goals(&self.store.goal_events(&self.me.id).await?);
+        if !goals.iter().any(|g| g.id == goal_id && g.state == GoalState::Open) {
+            return not_found();
+        }
+        self.store
+            .append_goal_event(&GoalEvent {
+                id: uuid::Uuid::new_v4().to_string(),
+                goal_id: goal_id.into(),
+                member_id: self.me.id.clone(),
+                kind,
+                horizon: None,
+                period: None,
+                text: None,
+                area: None,
+                recorded_at: self.now,
+            })
+            .await?;
+        redirect("/goals", None)
+    }
+
+    /// Design 011: reflections shared in the viewer's CG this cycle, newest first.
+    /// A member sees their current CG's members; a CGL sees the members they lead.
+    /// Withdrawn or deleted entries take their reflection with them.
+    async fn cg(&self) -> Result<Response> {
+        let people = match self.me.role() {
+            Role::Member => self.store.cg_mates(&self.me.id, self.today).await?,
+            Role::Cgl => self.led.clone(),
+        };
+        let ids: Vec<&str> = people.iter().map(|p| p.id.as_str()).collect();
+        let (events, shared) = futures::join!(self.store.events_for(&ids), self.store.shared_items(&ids));
+        let shared = shared?;
+        let mut items: Vec<Item> = replay(&events?)
+            .into_iter()
+            .filter(|i| shared.contains(&i.id) && i.reflection.is_some())
+            .filter(|i| !matches!(i.state, ItemState::Withdrawn | ItemState::Voided))
+            .filter(|i| self.cat.cycle.contains(self.local_date(i.recorded_at)))
+            .collect();
+        items.sort_by(|a, b| b.recorded_at.cmp(&a.recorded_at));
+        let rows = items
+            .iter()
+            .map(|i| SharedRow {
+                who: people
+                    .iter()
+                    .find(|p| p.id == i.subject_id)
+                    .map_or("Someone".into(), |p| p.first_name().to_string()),
+                what: describe(self.cat, i),
+                when: fmt_date(i.occurred_on),
+                text: i.reflection.clone().unwrap_or_default(),
+            })
+            .collect();
+        html(CgPage {
+            chrome: self.chrome("Our CG", None, "/cg"),
+            rows,
+        })
+    }
+
     /// Everything the viewer logged for themselves, newest first, with Delete.
     async fn my_log(&self, flash: Option<String>) -> Result<Response> {
         let ids = [self.me.id.as_str()];
-        let (events, cgl) = futures::join!(self.store.events_for(&ids), self.store.cgl_of(&self.me.id, self.today));
-        let (events, cgl) = (events?, cgl?);
+        let (events, cgl, shared) = futures::join!(
+            self.store.events_for(&ids),
+            self.store.cgl_of(&self.me.id, self.today),
+            self.store.shared_items(&ids)
+        );
+        let (events, cgl, shared) = (events?, cgl?, shared?);
         let cgl_name = cgl
             .as_ref()
             .map_or("your CGL".to_string(), |c| c.first_name().to_string());
@@ -538,6 +800,7 @@ impl App {
                     chip_class,
                     note: i.chat_note.as_ref().map(|n| format!("{cgl_name}: “{}”", n.text)),
                     reflection: i.reflection.clone(),
+                    reflection_shared: shared.contains(&i.id),
                     can_delete: self.can(Action::Withdraw, &self.me.id, Some(i))
                         || self.can(Action::Void, &self.me.id, Some(i)),
                 }
@@ -561,8 +824,12 @@ impl App {
             return not_found();
         }
         let ids = [subject.id.as_str()];
-        let (events, cgl) = futures::join!(self.store.events_for(&ids), self.store.cgl_of(&subject.id, self.today));
-        let (events, cgl) = (events?, cgl?);
+        let (events, cgl, shared) = futures::join!(
+            self.store.events_for(&ids),
+            self.store.cgl_of(&subject.id, self.today),
+            self.store.shared_items(&ids)
+        );
+        let (events, cgl, shared) = (events?, cgl?, shared?);
         // Names of everyone who acted on these items: usually just the member, their CGL
         // and the viewer. Only an unknown actor (e.g. a former CGL) needs a lookup.
         let mut names: HashMap<String, String> = std::iter::once(&self.me)
@@ -607,11 +874,13 @@ impl App {
                     chip,
                     chip_class,
                     note: i.chat_note.as_ref().map(|n| format!("{}: “{}”", name(&n.by), n.text)),
-                    reflection: if subject.id == self.me.id {
+                    // Design 011: the CGL sees a reflection only when the member shared it.
+                    reflection: if subject.id == self.me.id || shared.contains(&i.id) {
                         i.reflection.clone()
                     } else {
                         None
                     },
+                    reflection_shared: shared.contains(&i.id),
                     struck: !i.state.is_waiting() && i.state != ItemState::Counts,
                     can_withdraw: self.can(Action::Withdraw, &subject.id, Some(i)),
                     can_void: self.can(Action::Void, &subject.id, Some(i)),
@@ -711,6 +980,9 @@ impl App {
         if let Some(h) = &t.hint {
             hint = format!("{h} {hint}");
         }
+        if !t.per_cycle && !matches!(t.field, Some(Field::Month)) {
+            hint.push_str(" It counts whenever it happened, so an earlier date is fine.");
+        }
         let field_name = match &t.field {
             Some(Field::Month) => "Which month".to_string(),
             Some(_) => "Detail".to_string(),
@@ -731,11 +1003,12 @@ impl App {
             placeholder,
             this_month: format!("{:04}-{:02}", self.today.year(), self.today.month() as u8),
             today: self.today.to_string(),
-            min_date: self.cat.cycle.start.to_string(),
+            min_date: self.earliest_date(t).to_string(),
             hint,
             request_key: uuid::Uuid::new_v4().to_string(),
             back_href: format!("/log?for={}", subject.id),
             show_reflection: own,
+            show_share: own && self.me.role() == Role::Member,
         })
     }
 
@@ -746,8 +1019,12 @@ impl App {
         value: &str,
         date: &str,
         request_key: &str,
-        reflection: &str,
+        reflection: Reflection<'_>,
     ) -> Result<Response> {
+        let Reflection {
+            text: reflection,
+            share,
+        } = reflection;
         let Some(subject) = self.subject(for_id) else {
             return not_found();
         };
@@ -780,7 +1057,18 @@ impl App {
             return redirect(&with_flash(&back, "already"), None);
         }
         let source = event.source;
-        self.store.append(&event, 0).await?;
+        let appended = self.store.append(&event, 0).await?;
+        // Design 011: only a member, for their own entry with a reflection, can share it.
+        if share
+            && matches!(appended, Appended::Inserted)
+            && event.note.is_some()
+            && subject.id == self.me.id
+            && self.me.role() == Role::Member
+        {
+            self.store
+                .share_reflection(&event.item_id, &subject.id, self.now)
+                .await?;
+        }
         let flash = match (subject.id == self.me.id, t.needs_confirming && source == Source::Member) {
             (false, _) => "logged-for",
             (true, true) => "logged-wait",
@@ -813,8 +1101,15 @@ impl App {
             },
             Some(_) => Some(value.chars().take(120).collect::<String>()),
         };
-        let Some(occurred_on) = occurred_on.filter(|d| self.cat.cycle.contains(*d) && *d <= self.today) else {
-            return Err("Please pick a date in this cycle, up to today.");
+        // Design 006: per-cycle types stay inside the cycle; lifetime milestones
+        // (baptism, gospels, Begin modules…) may be dated any time up to today.
+        let earliest = self.earliest_date(t);
+        let Some(occurred_on) = occurred_on.filter(|d| *d >= earliest && *d <= self.today) else {
+            return Err(if t.per_cycle {
+                "Please pick a date in this cycle, up to today."
+            } else {
+                "Please pick a date up to today."
+            });
         };
         let own = subject.id == self.me.id;
         let id = uuid::Uuid::new_v4().to_string();
@@ -848,6 +1143,15 @@ impl App {
                 && i.value == event.value
                 && i.state == ItemState::Counts
         }))
+    }
+
+    /// The earliest date an entry of type `t` may have.
+    fn earliest_date(&self, t: &ActivityType) -> Date {
+        if t.per_cycle {
+            self.cat.cycle.start
+        } else {
+            EARLIEST_LIFETIME_DATE
+        }
     }
 
     fn this_month(&self) -> String {

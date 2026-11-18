@@ -9,10 +9,11 @@ stage of the artifact chain for its intent in `work/`.
 | 002 | — | [work/002-category-tier-model](../../work/002-category-tier-model/intent.md) | not drafted (blocked on domain doc) |
 | 004 | [004-activity-log.md](004-activity-log.md) — activity log, Giving (months given), CGL confirmation queue; Cloudflare Workers + D1 · 2026-10-28 · developer | [work/004-activity-log-and-confirmation](../../work/004-activity-log-and-confirmation/intent.md) | accepted (no Goldfish review) |
 | 006 | [006-per-cycle-and-pro-rating.md](006-per-cycle-and-pro-rating.md) — per-cycle vs carry-over counting, pro-rated targets · 2026-11-18 · developer | [work/006-pro-rated-tracking](../../work/006-pro-rated-tracking/intent.md) | accepted (no Goldfish review) |
-| 007 | — | [work/007-member-dashboard](../../work/007-member-dashboard/intent.md) | not drafted |
+| 007 | [007-member-dashboard.md](007-member-dashboard.md) — overall stage, shared CG focus · 2026-11-18 · developer | [work/007-member-dashboard](../../work/007-member-dashboard/intent.md) | accepted (no Goldfish review) |
 | 008 | [008-cgl-group-view.md](008-cgl-group-view.md) — CG by area on the CGL's Members tab: names per stage, dot strip, CG average · 2026-11-18 · developer | [work/008-cgl-group-view](../../work/008-cgl-group-view/intent.md) | accepted (no Goldfish review) |
-| 011 | — | [work/011-shared-reflections](../../work/011-shared-reflections/intent.md) | not drafted |
-| 012 | — | [work/012-member-goals](../../work/012-member-goals/intent.md) | not drafted |
+| 011 | [011-shared-reflections.md](011-shared-reflections.md) — reflections private or shared with the CG · 2026-11-18 · developer | [work/011-shared-reflections](../../work/011-shared-reflections/intent.md) | accepted (no Goldfish review; pastor sign-off pending) |
+| 012 | [012-member-goals.md](012-member-goals.md) — member goals, month and year · 2026-11-18 · developer | [work/012-member-goals](../../work/012-member-goals/intent.md) | accepted (no Goldfish review) |
+| 013 | — | [work/013-cg-trend](../../work/013-cg-trend/intent.md) | not drafted |
 
 Status values: `draft` → `in review` (EGM goldfish) → `accepted` (human) → `implemented`.
 Name files `docs/designs/NNN-slug.md` to match the intent number.

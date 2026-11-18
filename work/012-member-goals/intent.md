@@ -1,6 +1,6 @@
 # 012 – Member goals (month and year)
 
-**Status:** draft
+**Status:** accepted 2026-11-18 by the developer as product owner. Decisions: `docs/designs/012-member-goals.md` §1
 **Originator:** team answers 2026-11-17 · **Product owner:** TBD (developer acting) · **Date:** 2026-11-18
 **Source:** `work/feedback/2026-11-17-team-answers.md` (idea 10, D8).
 

@@ -7,12 +7,13 @@
 {% endif %}
 <div class="stagger">
 {% for m in members %}
-<a class="card" href="{{ m.href }}"><div class="card-h"><span>{{ m.name }}</span><span class="muted" aria-hidden="true">›</span></div><div class="meta">{{ m.last_updated }}</div></a>
+<a class="card" href="{{ m.href }}"><div class="card-h"><span>{{ m.name }}</span><span class="muted" aria-hidden="true">›</span></div><div class="meta">{% if !m.overall.is_empty() %}{{ m.overall }} · {% endif %}{{ m.last_updated }}</div></a>
 {% endfor %}
 </div>
 {% if !areas.is_empty() %}
 <h2 class="group-h">Your CG by area</h2>
 <p class="sub">Who's where in each area, so you can see who might value a check-in. Only you see this; members never see each other's progress.</p>
+{% if let Some(lines) = focus %}<section class="focus" aria-label="Shared focus"><div class="meta">Your members see this shared focus, with no names or numbers:</div>{% for l in lines %}<div>{{ l }}</div>{% endfor %}</section>{% endif %}
 {% for a in areas %}
 <section class="card garea">
   <div class="card-h"><h3>{{ a.name }}</h3><span class="meta">{{ a.headline }}</span></div>

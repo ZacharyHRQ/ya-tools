@@ -3,6 +3,8 @@
 {% if let Some(back) = back_href %}<p><a href="{{ back }}">‹ Back</a></p>{% endif %}
 <h1>{{ heading }}</h1>
 <p class="sub">{{ subtitle }}</p>
+{% if !overall.is_empty() %}<section class="overall" aria-label="Overall stage"><div class="headline">{{ overall }}</div><div class="meta">{{ overall_note }}</div></section>{% endif %}
+{% if let Some(lines) = focus %}<section class="focus" aria-label="Your CG together"><div class="meta">Your CG</div>{% for l in lines %}<div>{{ l }}</div>{% endfor %}</section>{% endif %}
 {% if own %}
 <section class="week" aria-label="Your week">
   <a class="btn wide" href="/checkin"><span class="ic" aria-hidden="true">{{ crate::views::icons::MY_LOG|safe }}</span>Weekly check-in</a>
@@ -17,6 +19,9 @@
 {% else %}
 <p><a class="btn wide" href="{{ log_href }}"><span class="ic" aria-hidden="true">{{ crate::views::icons::LOG|safe }}</span>Log something</a></p>
 {% endif %}
+{% if own %}<section class="goals-home" aria-label="Your goals"><div class="card-h"><h2>Your goals</h2><a href="/goals">{% if current.is_empty() %}Set a goal{% else %}All goals{% endif %} ›</a></div>
+{% if current.is_empty() %}<p class="meta">Set your own goals for this month or this year, like finishing a book or inviting a friend.</p>{% endif %}
+{% include "goal_list.html" %}</section>{% endif %}
 <ul class="overview" aria-label="Overview of every area">
 {% for r in overview %}<li><a href="{{ r.href }}"><span>{{ r.name }}</span>{% if let Some(t) = r.text %}<span class="txt">{{ t }}</span>{% else %}<span class="cells" role="img" aria-label="{{ r.reached }} of 4 stages">{% for on in r.dots %}<span class="cell{% if *on %} on{% endif %}"></span>{% endfor %}</span>{% endif %}</a></li>
 {% endfor %}</ul>

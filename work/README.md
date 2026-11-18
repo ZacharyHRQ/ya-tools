@@ -22,12 +22,13 @@ code + tests → PR
 | 004 | Activity log, Giving + CGL confirmation queue (merged with 005) | spec: accepted → plan | 001 (stubbed), 002 |
 | 005 | *(merged into 004)* | — | — |
 | 006 | Per-cycle areas + pro-rating: Prayer, Giving (stages again), Equipping (rewritten 2026-11-18) | building (Prayer stages wait on unprotecting the worked examples) | 002 |
-| 007 | Member dashboard: overall stage + shared CG focus (cumulative chart deferred) | intent: draft | 004, 006 |
+| 007 | Member dashboard: overall stage + shared CG focus (cumulative chart deferred) | building (deployed to dev) | 004, 006 |
 | 008 | CGL group view: members by stage per area + dot strip with CG average | building (deployed to dev) | 006 |
 | 009 | Per-member radar + insights | not started | 007 |
 | 010 | Cycle rollover / admin | not started | all |
-| 011 | Reflections: private or shared with the CG | intent: draft (needs policy owner) | 004 |
-| 012 | Member goals (month and year) | intent: draft | 004 |
+| 011 | Reflections: private or shared with the CG | building (deployed to dev; needs pastor sign-off) | 004 |
+| 012 | Member goals (month and year) | building (deployed to dev) | 004 |
+| 013 | CG trend over time (CGL only, no individuals) | intent: draft (needs pastor on Q7) | 008 |
 
 Status values: `intent: draft` → `intent: accepted` → `spec: draft` →
 `spec: accepted` → `plan: approved` → `building` → `in review` → `done`.

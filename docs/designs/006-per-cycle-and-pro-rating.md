@@ -96,8 +96,10 @@ No schema change: `cg_memberships.from_date` already exists.
   owner unprotects those tests, the change is catalogue data plus two
   assertions. See `work/006-pro-rated-tracking/plan.md` step 6.
 - Giving stages (Q5), Equipping stage 3 (Q12).
-- Logging dates before the cycle start for carry-over types. The log form still
-  limits dates to the current cycle (design 004, "earliest allowed date").
+- ~~Logging dates before the cycle start for carry-over types.~~ **Done
+  2026-11-18:** carry-over types accept any date from 1950 up to today, and
+  the form says "It counts whenever it happened, so an earlier date is fine."
+  Per-cycle types stay inside the cycle.
 - Cycle rollover (010).
 
 ## 5. Tests

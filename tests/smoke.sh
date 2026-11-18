@@ -166,4 +166,42 @@ ok "one-tap quick log works with no person or date sent"
 expect_contains "$(get daniel /)" 'rel="manifest"' "pages link the manifest"
 ok "installable: manifest and icons served"
 
+# Design 006: lifetime milestones can be dated before the cycle; per-cycle ones can't
+r=$(post joanna /log for=joanna type=baptised "date=2019-06-02" "request_key=k$RANDOM$RANDOM")
+[[ "$r" == 303* ]] || fail "baptism dated 2019 should be accepted: $r"
+expect_contains "$(get joanna /)" "Baptised" "a 2019 baptism counts"
+r=$(post joanna /log for=joanna type=pnp "date=2019-06-02" "request_key=k$RANDOM$RANDOM")
+[[ "$r" == 400* ]] || fail "a PnP before the cycle should be refused: $r"
+ok "lifetime milestones take earlier dates; per-cycle ones stay in the cycle"
+
+# Design 007 + 008: overall stage, shared focus, CG by area
+expect_contains "$(get daniel /)" "Overall:" "member sees an overall stage"
+expect_contains "$(get grace /members)" "Overall:" "CGL sees each member's overall stage"
+expect_contains "$(get grace /members)" "Your CG by area" "CGL sees the CG by area"
+[[ "$(status daniel /members)" == "404" ]] || fail "members must not see the CG by area"
+ok "overall stage for member and CGL; CG by area is CGL-only"
+
+# Design 011: reflections shared with the CG
+shared="Shared thought $RANDOM"
+private="Private thought $RANDOM"
+post samuel /log for=samuel type=book value=Jonah "date=$TODAY" "reflection=$shared" share=cg "request_key=k$RANDOM$RANDOM" >/dev/null
+post samuel /log for=samuel type=book value=Ruth "date=$TODAY" "reflection=$private" share=private "request_key=k$RANDOM$RANDOM" >/dev/null
+expect_contains "$(get priya /cg)" "$shared" "CG member sees a shared reflection"
+expect_contains "$(get grace /cg)" "$shared" "CGL sees a shared reflection"
+expect_contains "$(get grace /areas/word?for=samuel)" "$shared" "CGL sees it on the member's area page"
+expect_missing "$(get priya /cg)" "$private" "a private reflection stays private"
+expect_missing "$(get grace /areas/word?for=samuel)" "$private" "CGL never sees a private reflection"
+ok "reflections: shared reaches the CG, private stays with the member"
+
+# Design 012: goals are the member's own
+goal="Finish Acts $RANDOM"
+[[ "$(post marcus /goals "text=$goal" horizon=month)" == 303* ]] || fail "set a goal"
+expect_contains "$(get marcus /)" "$goal" "goal shows on the member's home"
+expect_missing "$(get grace /members/marcus)" "$goal" "CGL must not see a member's goals"
+gid=$(get marcus /goals | grep -o '/goals/[^/"]*/done' | head -1 | cut -d/ -f3)
+[[ "$(post priya /goals/$gid/done x=1)" == 404* ]] || fail "someone else can't close a goal"
+[[ "$(post marcus /goals/$gid/done x=1)" == 303* ]] || fail "mark goal done"
+expect_contains "$(get marcus /goals)" "✓ $goal" "done goal is ticked"
+ok "goals: set, shown on home, private, closed only by their member"
+
 echo "all $PASS checks passed"

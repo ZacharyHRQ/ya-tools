@@ -7,6 +7,7 @@
 mod access;
 mod catalogue;
 mod events;
+mod goals;
 mod group;
 mod journey;
 
@@ -15,7 +16,8 @@ pub use catalogue::{ActivityType, Area, Catalogue, CatalogueError, Cycle, Displa
 pub use events::{
     Event, EventKind, Item, ItemState, NotAllowed, Note, Source, confirm_all_candidates, next_state, replay,
 };
-pub use group::{GroupArea, GroupMember, group_area};
+pub use goals::{Goal, GoalEvent, GoalEventKind, GoalState, Horizon, replay_goals};
+pub use group::{CgFocus, FOCUS_MIN_MEMBERS, GroupArea, GroupMember, cg_focus, group_area, overall_stage};
 pub use journey::{AreaView, YearMonth, area_view, area_view_for, giving_months, last_updated, pro_rated};
 
 /// The seed catalogue shipped with the app (`catalogue/catalogue.toml`).

@@ -1,6 +1,6 @@
 # 011 – Reflections: private or shared with the CG
 
-**Status:** draft
+**Status:** accepted 2026-11-18 by the developer as product owner; **pastor sign-off still needed**. Decisions: `docs/designs/011-shared-reflections.md` §1
 **Originator:** team answers 2026-11-17 · **Product owner:** TBD (developer acting) · **Date:** 2026-11-18
 **Source:** `work/feedback/2026-11-17-team-answers.md` (D7, Q-C);
 drift item 8 in `work/feedback/2026-11-17-drift.md`.
