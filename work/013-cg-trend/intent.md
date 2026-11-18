@@ -1,6 +1,6 @@
 # 013 – CG trend over time (CGL only)
 
-**Status:** draft
+**Status:** accepted 2026-11-18 by the developer as product owner; **pastor still to answer Q7**. Decisions: `docs/designs/013-cg-trend.md` §1
 **Originator:** feedback 2026-10-30, item 17 (z) · **Product owner:** TBD (developer acting) · **Date:** 2026-11-18
 **Source:** `work/feedback/2026-10-30-dev-preview.md` (#17: "a chart to see
 speed of progress: how fast the CG is growing or which direction it's

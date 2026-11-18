@@ -126,6 +126,8 @@ pub struct MembersPage {
     pub members: Vec<MemberRow>,
     /// Design 007: the shared focus members of this CG see (`None` below the minimum size).
     pub focus: Option<Vec<String>>,
+    /// Design 013: how the CG has moved this cycle (`None` below the minimum size).
+    pub trend: Option<TrendView>,
     /// Design 008: the CG laid out area by area.
     pub areas: Vec<GroupCard>,
 }
@@ -516,4 +518,68 @@ pub struct GoalsPage {
     pub current: Vec<GoalRow>,
     pub earlier: Vec<GoalRow>,
     pub back_href: String,
+}
+
+/// Design 013: the CG's trend through the cycle, for the CGL.
+pub struct TrendView {
+    pub chart: TrendChart,
+    /// Plain-words summary, e.g. "More logged so far in November (12) than in October (9)."
+    pub lines: Vec<String>,
+}
+
+/// Bars: entries logged per month. Line: the CG's growth (0–100%).
+pub struct TrendChart {
+    pub width: u32,
+    pub height: u32,
+    pub base_y: u32,
+    /// (x, y, width, height) per month.
+    pub bars: Vec<(u32, u32, u32, u32)>,
+    /// SVG polyline points for growth, "x,y x,y …".
+    pub line: String,
+    pub dots: Vec<(u32, u32)>,
+    pub labels: Vec<(u32, String)>,
+    pub label: String,
+}
+
+const TREND_W: u32 = 300;
+const TREND_PLOT_H: u32 = 90;
+const TREND_TOP: u32 = 8;
+
+/// Lays out the chart. `months` = (label, logged, growth 0–1 if anyone had joined).
+pub fn trend_chart(months: &[(String, usize, Option<f64>)], label: String) -> TrendChart {
+    let n = months.len().max(1) as u32;
+    let slot = (TREND_W - 20) / n;
+    let bar_w = (slot * 3 / 5).max(4);
+    let most = months.iter().map(|m| m.1).max().unwrap_or(0).max(1) as f64;
+    let base_y = TREND_TOP + TREND_PLOT_H;
+    let cx = |i: usize| 10 + slot * i as u32 + slot / 2;
+    let bars = months
+        .iter()
+        .enumerate()
+        .map(|(i, m)| {
+            let h = ((m.1 as f64 / most) * (TREND_PLOT_H as f64 * 0.8)).round() as u32;
+            (cx(i) - bar_w / 2, base_y - h, bar_w, h)
+        })
+        .collect();
+    let dots: Vec<(u32, u32)> = months
+        .iter()
+        .enumerate()
+        .filter_map(|(i, m)| {
+            m.2.map(|g| (cx(i), base_y - (g.clamp(0.0, 1.0) * TREND_PLOT_H as f64).round() as u32))
+        })
+        .collect();
+    TrendChart {
+        width: TREND_W,
+        height: base_y + 18,
+        base_y,
+        bars,
+        line: dots
+            .iter()
+            .map(|(x, y)| format!("{x},{y}"))
+            .collect::<Vec<_>>()
+            .join(" "),
+        dots,
+        labels: months.iter().enumerate().map(|(i, m)| (cx(i), m.0.clone())).collect(),
+        label,
+    }
 }

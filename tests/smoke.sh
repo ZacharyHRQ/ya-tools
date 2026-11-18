@@ -204,4 +204,10 @@ gid=$(get marcus /goals | grep -o '/goals/[^/"]*/done' | head -1 | cut -d/ -f3)
 expect_contains "$(get marcus /goals)" "✓ $goal" "done goal is ticked"
 ok "goals: set, shown on home, private, closed only by their member"
 
+# Design 013: the CG trend is CGL-only and never names anyone
+page=$(get grace /members)
+expect_contains "$page" "How the CG has moved this cycle" "CGL sees the CG trend"
+expect_contains "$page" 'class="trendchart"' "trend chart is drawn"
+ok "CG trend shown to the CGL"
+
 echo "all $PASS checks passed"

@@ -28,7 +28,7 @@ code + tests → PR
 | 010 | Cycle rollover / admin | not started | all |
 | 011 | Reflections: private or shared with the CG | building (deployed to dev; needs pastor sign-off) | 004 |
 | 012 | Member goals (month and year) | building (deployed to dev) | 004 |
-| 013 | CG trend over time (CGL only, no individuals) | intent: draft (needs pastor on Q7) | 008 |
+| 013 | CG trend over time (CGL only, no individuals) | building (deployed to dev; pastor still to answer Q7) | 008 |
 
 Status values: `intent: draft` → `intent: accepted` → `spec: draft` →
 `spec: accepted` → `plan: approved` → `building` → `in review` → `done`.

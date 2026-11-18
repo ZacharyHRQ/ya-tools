@@ -14,6 +14,20 @@
 <h2 class="group-h">Your CG by area</h2>
 <p class="sub">Who's where in each area, so you can see who might value a check-in. Only you see this; members never see each other's progress.</p>
 {% if let Some(lines) = focus %}<section class="focus" aria-label="Shared focus"><div class="meta">Your members see this shared focus, with no names or numbers:</div>{% for l in lines %}<div>{{ l }}</div>{% endfor %}</section>{% endif %}
+{% if let Some(t) = trend %}
+<section class="card trend" aria-label="How the CG has moved this cycle">
+  <div class="card-h"><h3>How the CG has moved this cycle</h3></div>
+  <svg class="trendchart" viewBox="0 0 {{ t.chart.width }} {{ t.chart.height }}" role="img" aria-label="{{ t.chart.label }}">
+    <line class="axis" x1="6" y1="{{ t.chart.base_y }}" x2="{{ t.chart.width - 6 }}" y2="{{ t.chart.base_y }}"/>
+    {% for (x, y, w, h) in t.chart.bars %}<rect class="bar" x="{{ x }}" y="{{ y }}" width="{{ w }}" height="{{ h }}" rx="2"/>{% endfor %}
+    {% if !t.chart.line.is_empty() %}<polyline class="growth" points="{{ t.chart.line }}"/>{% endif %}
+    {% for (x, y) in t.chart.dots %}<circle class="gdot" cx="{{ x }}" cy="{{ y }}" r="3"/>{% endfor %}
+    {% for (x, l) in t.chart.labels %}<text class="tick" x="{{ x }}" y="{{ t.chart.height - 3 }}" text-anchor="middle">{{ l }}</text>{% endfor %}
+  </svg>
+  <p class="meta"><span class="key bar"></span> entries logged · <span class="key line"></span> how far the CG has come across the areas (no one is shown on their own)</p>
+  {% for l in t.lines %}<div>{{ l }}</div>{% endfor %}
+</section>
+{% endif %}
 {% for a in areas %}
 <section class="card garea">
   <div class="card-h"><h3>{{ a.name }}</h3><span class="meta">{{ a.headline }}</span></div>

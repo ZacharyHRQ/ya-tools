@@ -15,8 +15,8 @@ use askama::Template;
 use journey_core::{
     Action, ActivityType, Actor, AreaView, Catalogue, CgFocus, Display, Event, EventKind, FOCUS_MIN_MEMBERS, Field,
     Goal, GoalEvent, GoalEventKind, GoalState, GroupArea, GroupMember, Horizon, Item, ItemState, Role, SEED_CATALOGUE,
-    Scope, Source, YearMonth, area_view_for, can, cg_focus, confirm_all_candidates, group_area, last_updated,
-    overall_stage, replay, replay_goals,
+    Scope, Source, TrendMonth, YearMonth, area_view_for, can, cg_focus, cg_trend, confirm_all_candidates, group_area,
+    last_updated, moved_up, overall_stage, replay, replay_goals,
 };
 use time::{Date, OffsetDateTime, UtcOffset};
 use worker::{Env, Headers, Method, Request, Response, Result, console_error, event};
@@ -439,6 +439,7 @@ impl App {
         let cg = self.group_members(&self.led, &joined);
         let groups = self.group_areas(&cg, &items);
         let focus = cg_focus(&groups, cg.len()).map(|f| self.focus_lines(&f));
+        let trend = self.trend(&cg, &events);
         let members = self
             .led
             .iter()
@@ -459,7 +460,69 @@ impl App {
             chrome: self.chrome("Members", None, "/members"),
             members,
             focus,
+            trend,
             areas: self.group_cards(groups),
+        })
+    }
+
+    /// Design 013: the CG's month-by-month trend this cycle, for a CG of at
+    /// least `FOCUS_MIN_MEMBERS` (smaller CGs swing too much on one person).
+    fn trend(&self, cg: &[GroupMember], events: &[journey_core::Event]) -> Option<TrendView> {
+        if cg.len() < FOCUS_MIN_MEMBERS {
+            return None;
+        }
+        // Each month's cut-off: its last moment in church time, or now for this month.
+        let last = self.today.min(self.cat.cycle.end);
+        let mut months = Vec::new();
+        let (mut y, mut m) = (self.cat.cycle.start.year(), self.cat.cycle.start.month() as u8);
+        while (y, m) <= (last.year(), last.month() as u8) {
+            let (ny, nm) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
+            let next = Date::from_calendar_date(ny, time::Month::try_from(nm).ok()?, 1).ok()?;
+            let cutoff = next.midnight().assume_offset(self.offset) - time::Duration::seconds(1);
+            months.push((YearMonth { year: y, month: m }, cutoff.min(self.now)));
+            (y, m) = (ny, nm);
+        }
+        let trend = cg_trend(self.cat, cg, events, &self.cat.cycle, &months);
+        let name = |t: &TrendMonth| time::Month::try_from(t.month.month).map_or(String::new(), |m| m.to_string());
+        let mut lines = Vec::new();
+        if let [.., prev, cur] = trend.as_slice() {
+            let (c, p) = (cur.logged, prev.logged);
+            lines.push(if c > p {
+                format!(
+                    "More logged so far in {} ({c}) than in {} ({p}).",
+                    name(cur),
+                    name(prev)
+                )
+            } else if c < p {
+                format!(
+                    "A quieter {} so far ({c}, after {p} in {}). Quiet months are normal.",
+                    name(cur),
+                    name(prev)
+                )
+            } else {
+                format!("About as much logged in {} as in {} ({c}).", name(cur), name(prev))
+            });
+            let up: Vec<&str> = moved_up(prev, cur)
+                .iter()
+                .filter_map(|id| self.cat.area(id))
+                .map(|a| a.name.as_str())
+                .collect();
+            if !up.is_empty() {
+                lines.push(format!("Moved up since {}: {}.", name(prev), up.join(", ")));
+            }
+        }
+        let points: Vec<(String, usize, Option<f64>)> = trend
+            .iter()
+            .map(|t| (name(t).chars().take(3).collect(), t.logged, t.growth))
+            .collect();
+        let label = format!(
+            "Entries logged per month and the CG's growth, {} to {}",
+            points.first().map_or("", |p| p.0.as_str()),
+            points.last().map_or("", |p| p.0.as_str())
+        );
+        Some(TrendView {
+            chart: trend_chart(&points, label),
+            lines,
         })
     }
 
