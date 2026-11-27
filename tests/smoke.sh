@@ -35,10 +35,14 @@ item_id() {
   awk -v t="$2" -v a="$3" 'index($0, t) { f = 1 }
     f && match($0, "/items/[^/]+/" a) { print substr($0, RSTART + 7, RLENGTH - 8 - length(a)); exit }' <<<"$1"
 }
-pnp_count() { get daniel / | grep -o 'PnP attended this cycle: [0-9]*' | grep -o '[0-9]*$'; }
+pnp_count() { get daniel / | grep -o '[0-9]* PnP attended' | head -1 | awk '{print $1}'; }
 
 [[ "$(status nobody /)" == "303" ]] || fail "unknown person should be sent to the picker"
 ok "unknown person is sent to the person picker"
+
+# Monitoring health endpoint
+expect_contains "$(curl -sS "$BASE/health")" '"status":"ok"' "health check reports ok"
+ok "health check reports database ok"
 
 # CUJ 1: member logs an activity that counts at once
 before=$(pnp_count)
@@ -78,13 +82,13 @@ r=$(post grace "/items/$id2/chat" "note=Say it to me at CG" back=/)
 expect_contains "$(get daniel /areas/word?for=daniel)" "Say it to me at CG" "CUJ3b member sees the note"
 ok "CUJ3b let's chat keeps it open with a note"
 
-# CUJ 4: member logs giving; the same month twice is not added twice
-r=$(post joanna /log for=joanna type=gave "value=$MONTH" "request_key=k$RANDOM$RANDOM")
-[[ "$r" == 303*"m=logged" || "$r" == 303*"m=already" ]] || fail "CUJ4 first giving: $r"
-r=$(post joanna /log for=joanna type=gave "value=$MONTH" "request_key=k$RANDOM$RANDOM")
-[[ "$r" == 303*"m=already" ]] || fail "CUJ4 second giving should say already: $r"
-expect_contains "$(get joanna /)" "Gave in" "CUJ4 giving card"
-ok "CUJ4 giving logs once per month"
+# CUJ 4: member logs giving; double-tap safe and visible only to the member
+key4="k$RANDOM$RANDOM"
+r=$(post joanna /log for=joanna type=gave "value=5–9% of income" "date=$TODAY" "request_key=$key4")
+[[ "$r" == 303*"m=logged" ]] || fail "CUJ4 first giving: $r"
+post joanna /log for=joanna type=gave "value=5–9% of income" "date=$TODAY" "request_key=$key4" >/dev/null # double tap
+expect_contains "$(get joanna /)" "5–9% of income" "CUJ4 giving card"
+ok "CUJ4 giving logs percentage band and is double-tap safe"
 
 # CUJ 5: fixing a mistake
 key5="k$RANDOM$RANDOM"
@@ -126,10 +130,11 @@ expect_contains "$(get grace /)" ">Members<" "CGL tabs"
 ok "tabs match the role"
 
 thought="Grateful for this verse $RANDOM"
-post daniel /log for=daniel type=book value=Ruth "date=$TODAY" "reflection=$thought" "request_key=k$RANDOM$RANDOM" >/dev/null
+expect_contains "$(get daniel "/log?for=daniel&type=book")" 'value="cg" checked' "reflection defaults to Share with my CG"
+post daniel /log for=daniel type=book value=Ruth "date=$TODAY" "reflection=$thought" share=private "request_key=k$RANDOM$RANDOM" >/dev/null
 expect_contains "$(get daniel /mylog)" "$thought" "member sees own reflection"
-expect_missing "$(get grace /areas/word?for=daniel)" "$thought" "CGL must not see a reflection"
-ok "reflections are private to the member"
+expect_missing "$(get grace /areas/word?for=daniel)" "$thought" "CGL must not see a private reflection"
+ok "reflections default to shared; private stays private to the member"
 
 idd=$(item_id "$(get daniel /mylog)" "Read a book of the Bible – Ruth" delete || true)
 [[ -n "$idd" ]] || fail "no Delete on My log"
@@ -166,22 +171,26 @@ ok "one-tap quick log works with no person or date sent"
 expect_contains "$(get daniel /)" 'rel="manifest"' "pages link the manifest"
 ok "installable: manifest and icons served"
 
-# Design 006: lifetime milestones can be dated before the cycle; per-cycle ones can't
+# All-time tracking (cycles dropped): earlier dates count for every category
 r=$(post joanna /log for=joanna type=baptised "date=2019-06-02" "request_key=k$RANDOM$RANDOM")
 [[ "$r" == 303* ]] || fail "baptism dated 2019 should be accepted: $r"
 expect_contains "$(get joanna /)" "Baptised" "a 2019 baptism counts"
 r=$(post joanna /log for=joanna type=pnp "date=2019-06-02" "request_key=k$RANDOM$RANDOM")
-[[ "$r" == 400* ]] || fail "a PnP before the cycle should be refused: $r"
-ok "lifetime milestones take earlier dates; per-cycle ones stay in the cycle"
+[[ "$r" == 303* ]] || fail "a 2019 PnP should be accepted now that cycles are dropped: $r"
+ok "all categories accept earlier dates"
 
-# Design 007 + 008: overall stage, shared focus, CG by area
+# Design 007 + 008: overall stage, shared focus, CG by category, and expanded direct logging
 page=$(get daniel /)
 expect_contains "$page" "Overall stage" "member sees an overall stage"
-expect_contains "$page" "Becoming a multiplying disciple" "the overall stage shows all four stages"
+expect_contains "$page" "of 4" "overall stage shows current stage badge"
+expect_contains "$page" "categories at Stage" "overall stage shows category progress"
+expect_contains "$page" "Becoming a Multiplying Disciple" "the overall stage shows all four stages"
+grep -qE 'href="/log\?for=daniel(&amp;|&#38;|&#x26;|&)type=gospel(&amp;|&#38;|&#x26;|&)from=journey"' <<<"$page" || fail "expanded summary links directly to Growing in Word log form"
+expect_contains "$page" "Read a gospel" "expanded summary shows category log button"
 expect_contains "$(get grace /members)" "Overall:" "CGL sees each member's overall stage"
-expect_contains "$(get grace /members)" "Your CG by area" "CGL sees the CG by area"
-[[ "$(status daniel /members)" == "404" ]] || fail "members must not see the CG by area"
-ok "overall stage for member and CGL; CG by area is CGL-only"
+expect_contains "$(get grace /members)" "Your CG by category" "CGL sees the CG by category"
+[[ "$(status daniel /members)" == "404" ]] || fail "members must not see the CG by category"
+ok "overall stage, direct summary logging, and CG by category checks pass"
 
 # Design 011: reflections shared with the CG
 shared="Shared thought $RANDOM"
@@ -208,8 +217,24 @@ ok "goals: set, shown on home, private, closed only by their member"
 
 # Design 013: the CG trend is CGL-only and never names anyone
 page=$(get grace /members)
-expect_contains "$page" "How the CG has moved this cycle" "CGL sees the CG trend"
+expect_contains "$page" "How the CG has moved" "CGL sees the CG trend"
 expect_contains "$page" 'class="trendchart"' "trend chart is drawn"
 ok "CG trend shown to the CGL"
+
+# Design 009: per-member radar and insights (Giving excluded when viewed by CGL)
+expect_contains "$(get daniel /)" 'class="radarchart"' "member sees radar chart"
+expect_contains "$(get daniel /)" "Journey snapshot" "member sees Journey snapshot"
+cgl_daniel=$(get grace /members/daniel)
+expect_contains "$cgl_daniel" 'class="radarchart"' "CGL sees member radar chart"
+expect_missing "$cgl_daniel" "Giving" "CGL member radar and view exclude private Giving"
+ok "per-member radar shown and keeps Giving private"
+
+# Verse quiz tab
+[[ "$(status daniel /quiz)" == "200" ]] || fail "quiz page should load"
+quiz=$(get daniel /quiz)
+expect_contains "$quiz" "Verse quiz" "quiz heading shown"
+expect_contains "$quiz" "Psalm 119:105" "quiz includes Word verse"
+expect_contains "$quiz" "Hebrews 10:24–25" "quiz includes Membership verse"
+ok "verse quiz tab loads with seeded verses"
 
 echo "all $PASS checks passed"

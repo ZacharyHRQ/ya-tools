@@ -3,11 +3,11 @@
 
 use time::Date;
 
-use crate::catalogue::{Catalogue, Cycle, Display, STAGES};
+use crate::catalogue::{Catalogue, Display, STAGES};
 use crate::events::Item;
-use crate::journey::{AreaView, area_view_for};
+use crate::journey::{AreaView, area_view};
 
-/// One member of the CG: id and the day they joined (for pro-rated targets).
+/// One member of the CG: id and the day they joined (used for trend snapshots).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GroupMember {
     pub id: String,
@@ -29,23 +29,17 @@ pub enum GroupArea {
         yes: Vec<String>,
         no: Vec<String>,
     },
-    /// A number per member, e.g. PnP this cycle or months given.
+    /// A number per member, if a category uses `Display::Count`.
     Numbers {
         label: String,
         values: Vec<(String, usize)>,
     },
 }
 
-/// The CG's spread in one area. `items` may hold every member's items; each
-/// member's own are picked out by `subject_id`. `None` for an unknown area or
+/// The CG's spread in one category. `items` may hold every member's items; each
+/// member's own are picked out by `subject_id`. `None` for an unknown category or
 /// an empty CG.
-pub fn group_area(
-    catalogue: &Catalogue,
-    area_id: &str,
-    members: &[GroupMember],
-    items: &[Item],
-    cycle: &Cycle,
-) -> Option<GroupArea> {
+pub fn group_area(catalogue: &Catalogue, area_id: &str, members: &[GroupMember], items: &[Item]) -> Option<GroupArea> {
     let area = catalogue.area(area_id)?;
     if members.is_empty() {
         return None;
@@ -54,7 +48,7 @@ pub fn group_area(
         .iter()
         .map(|m| {
             let own: Vec<Item> = items.iter().filter(|i| i.subject_id == m.id).cloned().collect();
-            area_view_for(catalogue, area_id, &own, cycle, m.joined).map(|v| (m.id.clone(), v))
+            area_view(catalogue, area_id, &own).map(|v| (m.id.clone(), v))
         })
         .collect::<Option<_>>()?;
     Some(match &area.display {
@@ -94,35 +88,22 @@ pub fn group_area(
                 .map(|(id, v)| (id, if let AreaView::Count { n, .. } = v { n } else { 0 }))
                 .collect(),
         },
-        Display::Months { .. } => GroupArea::Numbers {
-            label: "Months given this cycle".into(),
-            values: views
-                .into_iter()
-                .map(|(id, v)| {
-                    (
-                        id,
-                        if let AreaView::Months { months } = v {
-                            months.len()
-                        } else {
-                            0
-                        },
-                    )
-                })
-                .collect(),
-        },
     })
 }
 
 /// Design 007: one overall stage per member, the lowest stage reached across
-/// the staged areas ("growth is holistic"). An area where the member has
-/// reached every stage defined so far doesn't hold them back. Areas without
-/// stages (yes/no, counts, months) are left out. `None` if there are no staged
-/// areas.
+/// the staged categories ("growth is holistic"). Member-only categories (like
+/// Giving) are excluded so member and CGL overall stages always match without
+/// exposing private data. An area where the member has reached every stage
+/// defined so far doesn't hold them back. `None` if there are no staged areas.
 pub fn overall_stage(catalogue: &Catalogue, views: &[(String, AreaView)]) -> Option<u8> {
     views
         .iter()
         .filter_map(|(area_id, view)| {
             let area = catalogue.area(area_id)?;
+            if catalogue.is_member_only(area) {
+                return None;
+            }
             let AreaView::Stages { stage, .. } = view else {
                 return None;
             };

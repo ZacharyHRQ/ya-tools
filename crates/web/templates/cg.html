@@ -3,7 +3,7 @@
 <h1>Our CG</h1>
 <p class="sub">Reflections people in your CG chose to share, newest first. Only your CG sees these.</p>
 {% if rows.is_empty() %}
-<div class="empty"><span class="ic" aria-hidden="true">{{ crate::views::icons::SPROUT|safe }}</span><h3>Nothing shared yet</h3><p>When you log something, you can add a reflection and choose “Share with my CG”. It shows up here for everyone in your CG.</p></div>
+<div class="empty"><span class="ic" aria-hidden="true">{{ crate::views::icons::SPROUT|safe }}</span><h2>Nothing shared yet</h2><p>When you log something, you can add a reflection and choose “Share with my CG”. It shows up here for everyone in your CG.</p></div>
 {% else %}
 <div class="card">
 {% for r in rows %}

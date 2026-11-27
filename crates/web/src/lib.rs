@@ -15,11 +15,11 @@ use askama::Template;
 use journey_core::{
     Action, ActivityType, Actor, AreaView, Catalogue, CgFocus, Display, Event, EventKind, FOCUS_MIN_MEMBERS, Field,
     Goal, GoalEvent, GoalEventKind, GoalState, GroupArea, GroupMember, Horizon, Item, ItemState, Role, SEED_CATALOGUE,
-    Scope, Source, TrendMonth, YearMonth, area_view_for, can, cg_focus, cg_trend, confirm_all_candidates, group_area,
-    last_updated, moved_up, overall_stage, replay, replay_goals,
+    Scope, Source, TrendMonth, YearMonth, area_view, can, cg_focus, cg_trend, confirm_all_candidates, group_area,
+    last_updated, member_insights, moved_up, overall_stage, replay, replay_goals,
 };
 use time::{Date, OffsetDateTime, UtcOffset};
-use worker::{Env, Headers, Method, Request, Response, Result, console_error, event};
+use worker::{Env, Headers, Method, Request, Response, Result, console_error, console_log, event};
 
 use crate::store::{Appended, Person, Store};
 use crate::views::*;
@@ -31,28 +31,84 @@ fn catalogue() -> &'static Catalogue {
     CATALOGUE.get_or_init(|| Catalogue::parse(SEED_CATALOGUE).expect("seed catalogue is validated by tests"))
 }
 
+fn json_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => out.push(' '),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 #[event(fetch)]
 async fn fetch(req: Request, env: Env, _ctx: worker::Context) -> Result<Response> {
     let started = worker::Date::now().as_millis();
-    let mut response = match route(req, &env).await {
-        Ok(response) => response,
+    let method = req.method().to_string();
+    let path = req.path();
+    let quiet = path.starts_with("/icons/") || path == "/manifest.webmanifest" || path == "/apple-touch-icon.png";
+    let (mut response, failed) = match route(req, &env).await {
+        Ok(response) => (response, false),
         Err(e) => {
-            console_error!("request failed: {e}");
-            message(500, "Something went wrong", "Please try again in a moment.")?
+            let took = worker::Date::now().as_millis().saturating_sub(started);
+            console_error!(
+                "{{\"event\":\"http_error\",\"method\":\"{}\",\"path\":\"{}\",\"status\":500,\"dur_ms\":{took},\"error\":\"{}\"}}",
+                json_escape(&method),
+                json_escape(&path),
+                json_escape(&e.to_string())
+            );
+            (
+                message(500, "Something went wrong", "Please try again in a moment.")?,
+                true,
+            )
         }
     };
     // Lets the browser's network panel (and tests) see how long the Worker itself took.
     let took = worker::Date::now().as_millis().saturating_sub(started);
+    if !quiet && !failed {
+        console_log!(
+            "{{\"event\":\"http_request\",\"method\":\"{}\",\"path\":\"{}\",\"status\":{},\"dur_ms\":{took}}}",
+            json_escape(&method),
+            json_escape(&path),
+            response.status_code()
+        );
+    }
     response
         .headers_mut()
         .set("Server-Timing", &format!("app;dur={took}"))?;
     Ok(response)
 }
 
+async fn health(env: &Env) -> Result<Response> {
+    let started = worker::Date::now().as_millis();
+    let (status, label, db_state) = match env.d1("DB") {
+        Ok(db) => match Store::new(db).ping().await {
+            Ok(()) => (200, "ok", "ok"),
+            Err(_) => (503, "degraded", "error"),
+        },
+        Err(_) => (503, "degraded", "not_configured"),
+    };
+    let dur = worker::Date::now().as_millis().saturating_sub(started);
+    let body = format!("{{\"status\":\"{label}\",\"db\":\"{db_state}\",\"dur_ms\":{dur}}}");
+    let headers = Headers::new();
+    headers.set("Content-Type", "application/json")?;
+    headers.set("Cache-Control", "no-store")?;
+    Ok(Response::ok(body)?.with_status(status).with_headers(headers))
+}
+
 async fn route(mut req: Request, env: &Env) -> Result<Response> {
     // Installable-app files are public and identical for everyone.
     if let Some(response) = app_assets(&req)? {
         return Ok(response);
+    }
+    if req.method() == Method::Get && req.path() == "/health" {
+        return health(env).await;
     }
     if !actor::picker_enabled(env) {
         return message(
@@ -89,7 +145,8 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
         (Method::Get, ["guide", "start"]) => redirect("/", Some(actor::SEEN_GUIDE_COOKIE)),
         (Method::Get, ["journey"]) => app.journey(&app.me.id.clone(), flash).await,
         (Method::Get, ["mylog"]) => app.my_log(flash).await,
-        (Method::Get, ["checkin"]) => app.checkin_form(flash).await,
+        (Method::Get, ["quiz"]) => app.quiz().await,
+        (Method::Get, ["checkin"]) => app.checkin_form(flash),
         (Method::Post, ["checkin"]) => {
             let form = req.form_data().await?;
             app.checkin(&form).await
@@ -108,8 +165,9 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
         (Method::Get, ["areas", area]) => app.area(area, query.get("for").map(String::as_str), flash).await,
         (Method::Get, ["log"]) => {
             let for_id = query.get("for").cloned().unwrap_or_else(|| app.me.id.clone());
+            let from_journey = query.get("from").is_some_and(|v| v == "journey");
             match query.get("type") {
-                Some(t) => app.log_form(&for_id, t).await,
+                Some(t) => app.log_form(&for_id, t, from_journey).await,
                 None => app.log_pick(&for_id).await,
             }
         }
@@ -148,7 +206,7 @@ struct Reflection<'a> {
     text: &'a str,
     share: bool,
 }
-/// "Overall: Stage 2 · Growing in devotion" (design 007).
+/// "Overall: Stage 2 · Growing in Devotion and Service" (design 007).
 fn overall_label(stage: Option<u8>) -> String {
     match stage {
         None => String::new(),
@@ -221,6 +279,7 @@ impl App {
                 ("My journey", "/", icons::JOURNEY),
                 ("Log", "/log", icons::LOG),
                 ("My log", "/mylog", icons::MY_LOG),
+                ("Quiz", "/quiz", icons::QUIZ),
                 ("Our CG", "/cg", icons::MEMBERS),
             ],
             Role::Cgl => &[
@@ -228,6 +287,7 @@ impl App {
                 ("Members", "/members", icons::MEMBERS),
                 ("My journey", "/journey", icons::JOURNEY),
                 ("My log", "/mylog", icons::MY_LOG),
+                ("Quiz", "/quiz", icons::QUIZ),
                 ("Our CG", "/cg", icons::SPROUT),
             ],
         };
@@ -253,7 +313,75 @@ impl App {
         if first_visit {
             chrome.tabs.clear();
         }
-        html(GuidePage { chrome, first_visit })
+        let rubrics = self
+            .cat
+            .areas
+            .iter()
+            .map(|a| {
+                let verse_ref = a
+                    .verse
+                    .as_deref()
+                    .and_then(|v| v.split_once(" — ").map(|(_, r)| r.to_string()))
+                    .unwrap_or_default();
+                let (stages, summary) = match &a.display {
+                    Display::Stages => (
+                        a.stages
+                            .iter()
+                            .enumerate()
+                            .map(|(i, s)| (i as u8 + 1, s.next_step.clone()))
+                            .collect(),
+                        None,
+                    ),
+                    Display::YesNo { yes, .. } => (Vec::new(), Some(format!("Yes / No: {yes}"))),
+                    Display::Count { label, .. } => (Vec::new(), Some(format!("Count: {label}"))),
+                };
+                RubricCategory {
+                    name: a.name.clone(),
+                    verse_ref,
+                    stages,
+                    summary,
+                    note: a.note.clone(),
+                }
+            })
+            .collect();
+        html(GuidePage {
+            chrome,
+            first_visit,
+            rubrics,
+        })
+    }
+
+    async fn quiz(&self) -> Result<Response> {
+        let events = self.store.events_for(&[&self.me.id]).await?;
+        let items = replay(&events);
+        let mut my_verses = Vec::new();
+        for item in &items {
+            if item.activity_type == "verse"
+                && !matches!(item.state, ItemState::Withdrawn | ItemState::Voided)
+                && let Some(v) = &item.value
+                && !my_verses
+                    .iter()
+                    .any(|existing: &String| existing.eq_ignore_ascii_case(v))
+            {
+                my_verses.push(v.clone());
+            }
+        }
+        let verses = self
+            .cat
+            .quiz_verses
+            .iter()
+            .map(|v| QuizVerseRow {
+                reference: v.reference.clone(),
+                category: v.category.clone(),
+                text: v.text.clone(),
+                blank: v.blank.clone(),
+            })
+            .collect();
+        html(QuizPage {
+            chrome: self.chrome("Verse quiz", None, "/quiz"),
+            verses,
+            my_verses,
+        })
     }
 
     /// The tab a page about `subject_id` belongs under.
@@ -292,20 +420,12 @@ impl App {
         };
         let own = subject.id == self.me.id;
         let ids = [subject.id.as_str()];
-        let (events, cgl, joined) = futures::join!(
-            self.store.events_for(&ids),
-            self.store.cgl_of(&subject.id, self.today),
-            self.store.joined_on(&subject.id)
-        );
+        let (events, cgl) = futures::join!(self.store.events_for(&ids), self.store.cgl_of(&subject.id, self.today));
         let (items, cgl) = (replay(&events?), cgl?);
-        // Design 006: per-cycle targets scale to when the member joined.
-        let joined = joined?.unwrap_or(self.cat.cycle.start).max(self.cat.cycle.start);
-        let months = self.months_so_far(joined);
         let mut cards = Vec::new();
         let mut views = Vec::new();
         for area in &self.cat.areas {
-            let is_giving = matches!(area.display, Display::Months { .. });
-            if is_giving && !self.can(Action::ViewGiving, &subject.id, None) {
+            if self.cat.is_member_only(area) && !self.can(Action::ViewGiving, &subject.id, None) {
                 continue;
             }
             let waiting = items
@@ -318,30 +438,31 @@ impl App {
                 (n, true, None) => Some(format!("{n} waiting to share with your CGL")),
                 (n, false, _) => Some(format!("{n} waiting for you to confirm")),
             };
-            let scaled = (joined > self.cat.cycle.start && area.is_pro_rated(self.cat)).then(|| {
-                let who = if own { "you" } else { subject.first_name() };
-                format!(
-                    "Targets are scaled to when {who} joined in {}, so joining partway through is fair.",
-                    joined.month()
-                )
-            });
-            let note = match (area.note.clone(), scaled) {
-                (Some(n), Some(s)) => Some(format!("{n} {s}")),
-                (n, s) => n.or(s),
-            };
+            let log_actions = self
+                .cat
+                .activity_types
+                .iter()
+                .filter(|t| t.area == area.id && !t.retired)
+                .map(|t| {
+                    (
+                        format!("/log?for={}&type={}&from=journey", subject.id, t.id),
+                        t.label.clone(),
+                    )
+                })
+                .collect();
             let head = CardHead {
                 href: format!("/areas/{}?for={}", area.id, subject.id),
                 name: area.name.clone(),
                 verse: area.verse.clone(),
-                note,
+                note: area.note.clone(),
                 waiting,
+                log_actions,
             };
-            if let Some(view) = area_view_for(self.cat, &area.id, &items, &self.cat.cycle, joined) {
+            if let Some(view) = area_view(self.cat, &area.id, &items) {
                 views.push((area.id.clone(), view.clone()));
-                cards.push(card(head, view, &months));
+                cards.push(card(head, view));
             }
         }
-        let overview = cards.iter().map(overview_row).collect();
         // Design 012: the viewer's own current goals. Goals are private to the member.
         let current = if own {
             self.goal_rows(&replay_goals(&self.store.goal_events(&self.me.id).await?))
@@ -356,6 +477,42 @@ impl App {
             None
         };
         let overall = overall_stage(self.cat, &views);
+        let overall_summary = overall.map(|ov| {
+            let mut total = 0usize;
+            let mut ready = 0usize;
+            for (area_id, view) in &views {
+                let Some(area) = self.cat.area(area_id) else {
+                    continue;
+                };
+                if self.cat.is_member_only(area) {
+                    continue;
+                }
+                let AreaView::Stages { stage, .. } = view else {
+                    continue;
+                };
+                let defined = area.stages.iter().take_while(|s| s.rule.is_some()).count();
+                let effective = if *stage as usize >= defined { 4 } else { *stage };
+                total += 1;
+                if ov < 4 && effective > ov {
+                    ready += 1;
+                }
+            }
+            OverallSummary {
+                badge: format!("Stage {ov} of 4"),
+                headline: if ov == 0 {
+                    "Before Stage 1".to_string()
+                } else {
+                    STAGE_NAMES[(ov - 1) as usize].to_string()
+                },
+                progress: if ov == 4 {
+                    format!("All {total} categories at Stage 4")
+                } else {
+                    format!("{ready} of {total} categories at Stage {}", ov + 1)
+                },
+                started: ov > 0,
+            }
+        });
+        let insights = member_insights(self.cat, &views, own || self.cat.giving_visible_to_cgl);
         let page = JourneyPage {
             chrome: self.chrome(&subject.name, flash, self.tab_for(&subject.id)),
             heading: if own {
@@ -363,11 +520,11 @@ impl App {
             } else {
                 subject.name.clone()
             },
-            subtitle: format!(
-                "Cycle {} – {}",
-                fmt_date(self.cat.cycle.start),
-                fmt_date(self.cat.cycle.end)
-            ),
+            subtitle: if own {
+                "Your Brighton Journey".into()
+            } else {
+                "Brighton Journey".into()
+            },
             log_href: if own {
                 "/log".into()
             } else {
@@ -378,23 +535,22 @@ impl App {
             quick: if own { self.quick_logs(&items) } else { Vec::new() },
             road: overall.map_or_else(Vec::new, road),
             here_label: if own {
-                "You're here".into()
+                "You’re here".into()
             } else {
                 format!("{} is here", subject.first_name())
             },
-            first_step_ahead: overall == Some(0),
+            overall_summary,
             overall_note: if own {
-                "Your overall stage is your lowest stage across the areas, because growth is holistic. Each area is below."
-                    .into()
+                "Your overall stage is your lowest category stage.".into()
             } else {
                 format!(
-                    "{}'s overall stage is their lowest stage across the areas. Each area is below.",
+                    "{}’s overall stage is their lowest category stage.",
                     subject.first_name()
                 )
             },
             focus,
+            radar: radar_chart(&insights),
             current,
-            overview,
             cards,
         };
         html(page)
@@ -451,10 +607,9 @@ impl App {
         let members = self
             .led
             .iter()
-            .zip(&cg)
-            .map(|(person, m)| {
+            .map(|person| {
                 let own: Vec<Item> = items.iter().filter(|i| i.subject_id == person.id).cloned().collect();
-                let overall = overall_stage(self.cat, &self.member_views(&own, m.joined));
+                let overall = overall_stage(self.cat, &self.member_views(&own));
                 let last = last_updated(&events, &person.id).map(|t| fmt_date(self.local_date(t)));
                 MemberRow {
                     href: format!("/members/{}", person.id),
@@ -473,24 +628,32 @@ impl App {
         })
     }
 
-    /// Design 013: the CG's month-by-month trend this cycle, for a CG of at
-    /// least `FOCUS_MIN_MEMBERS` (smaller CGs swing too much on one person).
+    /// Design 013: the CG's month-by-month trend (rolling 6-month window), for a CG
+    /// of at least `FOCUS_MIN_MEMBERS` (smaller CGs swing too much on one person).
     fn trend(&self, cg: &[GroupMember], events: &[journey_core::Event]) -> Option<TrendView> {
         if cg.len() < FOCUS_MIN_MEMBERS {
             return None;
         }
-        // Each month's cut-off: its last moment in church time, or now for this month.
-        let last = self.today.min(self.cat.cycle.end);
+        let total_end = self.today.year() * 12 + (self.today.month() as i32 - 1);
+        let window_start = total_end - 5;
+        let earliest_data = cg
+            .iter()
+            .map(|m| m.joined)
+            .chain(events.iter().map(|e| self.local_date(e.recorded_at)))
+            .map(|d| d.year() * 12 + (d.month() as i32 - 1))
+            .min()
+            .unwrap_or(total_end);
+        let start = window_start.max(earliest_data).min(total_end);
         let mut months = Vec::new();
-        let (mut y, mut m) = (self.cat.cycle.start.year(), self.cat.cycle.start.month() as u8);
-        while (y, m) <= (last.year(), last.month() as u8) {
+        for idx in start..=total_end {
+            let y = idx.div_euclid(12);
+            let m = (idx.rem_euclid(12) + 1) as u8;
             let (ny, nm) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
             let next = Date::from_calendar_date(ny, time::Month::try_from(nm).ok()?, 1).ok()?;
             let cutoff = next.midnight().assume_offset(self.offset) - time::Duration::seconds(1);
             months.push((YearMonth { year: y, month: m }, cutoff.min(self.now)));
-            (y, m) = (ny, nm);
         }
-        let trend = cg_trend(self.cat, cg, events, &self.cat.cycle, &months);
+        let trend = cg_trend(self.cat, cg, events, &months);
         let name = |t: &TrendMonth| time::Month::try_from(t.month.month).map_or(String::new(), |m| m.to_string());
         let mut lines = Vec::new();
         if let [.., prev, cur] = trend.as_slice() {
@@ -534,9 +697,8 @@ impl App {
         })
     }
 
-    /// `people` with their join dates (design 006), in the same order.
+    /// `people` with their join dates (used for trend snapshots), in the same order.
     fn group_members(&self, people: &[Person], joined: &[(String, Date)]) -> Vec<GroupMember> {
-        let start = self.cat.cycle.start;
         people
             .iter()
             .map(|p| GroupMember {
@@ -544,37 +706,27 @@ impl App {
                 joined: joined
                     .iter()
                     .find(|(id, _)| *id == p.id)
-                    .map_or(start, |(_, d)| *d)
-                    .max(start),
+                    .map_or(self.today, |(_, d)| *d),
             })
             .collect()
     }
 
-    /// Every area's spread across `members`, in catalogue order.
+    /// Every shared category's spread across `members`, in catalogue order.
     fn group_areas(&self, members: &[GroupMember], items: &[Item]) -> Vec<(String, GroupArea)> {
         self.cat
             .areas
             .iter()
-            .filter_map(|a| {
-                Some((
-                    a.id.clone(),
-                    group_area(self.cat, &a.id, members, items, &self.cat.cycle)?,
-                ))
-            })
+            .filter(|a| !self.cat.is_member_only(a))
+            .filter_map(|a| Some((a.id.clone(), group_area(self.cat, &a.id, members, items)?)))
             .collect()
     }
 
-    /// One member's view of every area. `items` must be theirs only.
-    fn member_views(&self, items: &[Item], joined: Date) -> Vec<(String, AreaView)> {
+    /// One member's view of every category. `items` must be theirs only.
+    fn member_views(&self, items: &[Item]) -> Vec<(String, AreaView)> {
         self.cat
             .areas
             .iter()
-            .filter_map(|a| {
-                Some((
-                    a.id.clone(),
-                    area_view_for(self.cat, &a.id, items, &self.cat.cycle, joined)?,
-                ))
-            })
+            .filter_map(|a| Some((a.id.clone(), area_view(self.cat, &a.id, items)?)))
             .collect()
     }
 
@@ -628,7 +780,7 @@ impl App {
             let Some(area) = self.cat.area(&area_id) else {
                 continue;
             };
-            if matches!(area.display, Display::Months { .. }) && !self.cat.giving_visible_to_cgl {
+            if self.cat.is_member_only(area) {
                 continue;
             }
             cards.push(match group {
@@ -644,11 +796,19 @@ impl App {
                     if !by_stage[0].is_empty() {
                         rows.push(("First step ahead".into(), first_names(&by_stage[0])));
                     }
-                    let counts: Vec<usize> = by_stage.iter().map(Vec::len).collect();
+                    let stage_names: Vec<Vec<String>> = by_stage
+                        .iter()
+                        .map(|ids| {
+                            ids.iter()
+                                .filter_map(|id| self.led.iter().find(|p| p.id == *id))
+                                .map(|p| p.name.clone())
+                                .collect()
+                        })
+                        .collect();
                     GroupCard {
                         name: area.name.clone(),
                         headline: format!("CG average: stage {mean:.1}"),
-                        strip: Some(strip(&counts, mean)),
+                        strip: Some(strip(&stage_names, mean)),
                         rows,
                         note: match defined {
                             4.. => None,
@@ -786,7 +946,7 @@ impl App {
         redirect("/goals", None)
     }
 
-    /// Design 011: reflections shared in the viewer's CG this cycle, newest first.
+    /// Design 011: reflections shared in the viewer's CG, newest first.
     /// A member sees their current CG's members; a CGL sees the members they lead.
     /// Withdrawn or deleted entries take their reflection with them.
     async fn cg(&self) -> Result<Response> {
@@ -801,7 +961,6 @@ impl App {
             .into_iter()
             .filter(|i| shared.contains(&i.id) && i.reflection.is_some())
             .filter(|i| !matches!(i.state, ItemState::Withdrawn | ItemState::Voided))
-            .filter(|i| self.cat.cycle.contains(self.local_date(i.recorded_at)))
             .collect();
         items.sort_by(|a, b| b.recorded_at.cmp(&a.recorded_at));
         let rows = items
@@ -891,7 +1050,7 @@ impl App {
         let Some(subject) = self.subject(subject_id) else {
             return not_found();
         };
-        if matches!(area.display, Display::Months { .. }) && !self.can(Action::ViewGiving, &subject.id, None) {
+        if self.cat.is_member_only(area) && !self.can(Action::ViewGiving, &subject.id, None) {
             return not_found();
         }
         let ids = [subject.id.as_str()];
@@ -987,7 +1146,7 @@ impl App {
             .cat
             .areas
             .iter()
-            .filter(|a| giving_ok || !matches!(a.display, Display::Months { .. }))
+            .filter(|a| giving_ok || !self.cat.is_member_only(a))
             .map(|a| PickGroup {
                 area: a.name.clone(),
                 types: self
@@ -1016,14 +1175,14 @@ impl App {
         })
     }
 
-    async fn log_form(&self, for_id: &str, type_id: &str) -> Result<Response> {
+    async fn log_form(&self, for_id: &str, type_id: &str, from_journey: bool) -> Result<Response> {
         let Some(subject) = self.subject(for_id) else {
             return not_found();
         };
         let Some(t) = self.cat.activity_type(type_id).filter(|t| !t.retired) else {
             return not_found();
         };
-        if self.is_giving_type(type_id) && !self.can(Action::ViewGiving, &subject.id, None) {
+        if self.cat.is_member_only_type(type_id) && !self.can(Action::ViewGiving, &subject.id, None) {
             return not_found();
         }
         let own = subject.id == self.me.id;
@@ -1031,7 +1190,6 @@ impl App {
             None => ("none", Vec::new(), String::new()),
             Some(Field::Pick { options }) => ("pick", options.clone(), String::new()),
             Some(Field::Text { placeholder }) => ("text", Vec::new(), placeholder.clone().unwrap_or_default()),
-            Some(Field::Month) => ("month", Vec::new(), String::new()),
         };
         let cgl = self.store.cgl_of(&subject.id, self.today).await?;
         let mut hint = if t.needs_confirming && self.me.role() == Role::Member {
@@ -1051,11 +1209,8 @@ impl App {
         if let Some(h) = &t.hint {
             hint = format!("{h} {hint}");
         }
-        if !t.per_cycle && !matches!(t.field, Some(Field::Month)) {
-            hint.push_str(" It counts whenever it happened, so an earlier date is fine.");
-        }
+        hint.push_str(" An earlier date is fine.");
         let field_name = match &t.field {
-            Some(Field::Month) => "Which month".to_string(),
             Some(_) => "Detail".to_string(),
             None => String::new(),
         };
@@ -1072,12 +1227,19 @@ impl App {
             field_name,
             options,
             placeholder,
-            this_month: format!("{:04}-{:02}", self.today.year(), self.today.month() as u8),
             today: self.today.to_string(),
-            min_date: self.earliest_date(t).to_string(),
+            min_date: EARLIEST_LIFETIME_DATE.to_string(),
             hint,
             request_key: uuid::Uuid::new_v4().to_string(),
-            back_href: format!("/log?for={}", subject.id),
+            back_href: if from_journey {
+                if own {
+                    "/".into()
+                } else {
+                    format!("/members/{}", subject.id)
+                }
+            } else {
+                format!("/log?for={}", subject.id)
+            },
             show_reflection: own,
             show_share: own && self.me.role() == Role::Member,
         })
@@ -1105,11 +1267,10 @@ impl App {
         let Some(t) = self.cat.activity_type(type_id).filter(|t| !t.retired) else {
             return not_found();
         };
-        let giving = self.is_giving_type(type_id);
-        if giving && !self.can(Action::ViewGiving, &subject.id, None) {
+        if self.cat.is_member_only_type(type_id) && !self.can(Action::ViewGiving, &subject.id, None) {
             return not_found();
         }
-        let occurred_on = if giving || date.is_empty() {
+        let occurred_on = if date.is_empty() {
             Some(self.today)
         } else {
             store::parse_date(date)
@@ -1124,9 +1285,6 @@ impl App {
         } else {
             format!("/members/{}", subject.id)
         };
-        if giving && self.gave_already(&subject.id, &event).await? {
-            return redirect(&with_flash(&back, "already"), None);
-        }
         let source = event.source;
         let appended = self.store.append(&event, 0).await?;
         // Design 011: only a member, for their own entry with a reflection, can share it.
@@ -1166,21 +1324,10 @@ impl App {
             Some(Field::Pick { options }) if !options.iter().any(|o| o == value) => {
                 return Err("Please pick one of the options.");
             }
-            Some(Field::Month) => match YearMonth::parse(value) {
-                Some(m) if self.month_in_cycle(m) => Some(m.to_string()),
-                _ => return Err("Please pick a month in this cycle, up to this month."),
-            },
             Some(_) => Some(value.chars().take(120).collect::<String>()),
         };
-        // Design 006: per-cycle types stay inside the cycle; lifetime milestones
-        // (baptism, gospels, Begin modules…) may be dated any time up to today.
-        let earliest = self.earliest_date(t);
-        let Some(occurred_on) = occurred_on.filter(|d| *d >= earliest && *d <= self.today) else {
-            return Err(if t.per_cycle {
-                "Please pick a date in this cycle, up to today."
-            } else {
-                "Please pick a date up to today."
-            });
+        let Some(occurred_on) = occurred_on.filter(|d| *d >= EARLIEST_LIFETIME_DATE && *d <= self.today) else {
+            return Err("Please pick a date up to today.");
         };
         let own = subject.id == self.me.id;
         let id = uuid::Uuid::new_v4().to_string();
@@ -1206,33 +1353,8 @@ impl App {
         })
     }
 
-    /// Giving is once per month: has this month (the event's value) already been logged?
-    async fn gave_already(&self, subject_id: &str, event: &Event) -> Result<bool> {
-        let items = replay(&self.store.events_for(&[subject_id]).await?);
-        Ok(items.iter().any(|i| {
-            Some(&i.activity_type) == event.activity_type.as_ref()
-                && i.value == event.value
-                && i.state == ItemState::Counts
-        }))
-    }
-
-    /// The earliest date an entry of type `t` may have.
-    fn earliest_date(&self, t: &ActivityType) -> Date {
-        if t.per_cycle {
-            self.cat.cycle.start
-        } else {
-            EARLIEST_LIFETIME_DATE
-        }
-    }
-
-    fn this_month(&self) -> String {
-        format!("{:04}-{:02}", self.today.year(), self.today.month() as u8)
-    }
-
     /// The weekly check-in: everything people typically do in a week, on one screen.
-    async fn checkin_form(&self, flash: Option<String>) -> Result<Response> {
-        let items = replay(&self.store.events_for(&[&self.me.id]).await?);
-        let this_month = self.this_month();
+    fn checkin_form(&self, flash: Option<String>) -> Result<Response> {
         let rows = self
             .cat
             .activity_types
@@ -1243,14 +1365,7 @@ impl App {
                     None => ("none", Vec::new(), String::new()),
                     Some(Field::Pick { options }) => ("pick", options.clone(), String::new()),
                     Some(Field::Text { placeholder }) => ("text", Vec::new(), placeholder.clone().unwrap_or_default()),
-                    Some(Field::Month) => ("month", Vec::new(), String::new()),
                 };
-                let done = field_kind == "month"
-                    && items.iter().any(|i| {
-                        i.activity_type == t.id
-                            && i.value.as_deref() == Some(this_month.as_str())
-                            && i.state == ItemState::Counts
-                    });
                 CheckinRow {
                     type_id: t.id.clone(),
                     label: t.label.clone(),
@@ -1258,15 +1373,12 @@ impl App {
                     options,
                     placeholder,
                     waits: t.needs_confirming && self.me.role() == Role::Member,
-                    done,
                 }
             })
             .collect();
         html(CheckinPage {
             chrome: self.chrome("Weekly check-in", flash, self.tab_for(&self.me.id)),
             rows,
-            this_month,
-            month_name: fmt_month(self.today),
             request_key: uuid::Uuid::new_v4().to_string(),
         })
     }
@@ -1298,38 +1410,21 @@ impl App {
                 Err(why) => return message(400, "Please check that", &format!("{}: {why}", t.label)),
             }
         }
-        let mut logged = 0;
         for event in &events {
-            if self.is_giving_type(event.activity_type.as_deref().unwrap_or(""))
-                && self.gave_already(&self.me.id, event).await?
-            {
-                continue;
-            }
             self.store.append(event, 0).await?;
-            logged += 1;
         }
-        redirect(&with_flash("/", if logged == 0 { "already" } else { "checkin" }), None)
+        redirect(&with_flash("/", "checkin"), None)
     }
 
     /// Up to three one-tap buttons on the member's own journey: the activities they log most
-    /// that need no detail (or only the month, for Giving).
+    /// that need no detail.
     fn quick_logs(&self, items: &[Item]) -> Vec<QuickLog> {
-        let this_month = self.this_month();
         let mut candidates: Vec<(&ActivityType, usize, usize)> = self
             .cat
             .activity_types
             .iter()
             .enumerate()
-            .filter(|(_, t)| !t.retired && t.weekly && matches!(t.field, None | Some(Field::Month)))
-            .filter(|(_, t)| {
-                // Giving already logged this month has nothing left to tap.
-                !(matches!(t.field, Some(Field::Month))
-                    && items.iter().any(|i| {
-                        i.activity_type == t.id
-                            && i.value.as_deref() == Some(this_month.as_str())
-                            && i.state == ItemState::Counts
-                    }))
-            })
+            .filter(|(_, t)| !t.retired && t.weekly && t.field.is_none())
             .map(|(order, t)| (t, items.iter().filter(|i| i.activity_type == t.id).count(), order))
             .collect();
         candidates.sort_by(|a, b| b.1.cmp(&a.1).then(a.2.cmp(&b.2)));
@@ -1339,11 +1434,7 @@ impl App {
             .map(|(t, _, _)| QuickLog {
                 type_id: t.id.clone(),
                 label: t.short_label.clone().unwrap_or_else(|| t.label.clone()),
-                value: if matches!(t.field, Some(Field::Month)) {
-                    this_month.clone()
-                } else {
-                    String::new()
-                },
+                value: String::new(),
                 request_key: uuid::Uuid::new_v4().to_string(),
             })
             .collect()
@@ -1372,7 +1463,7 @@ impl App {
             return not_found();
         }
         let note = match kind {
-            EventKind::ChatRequested => Some(note.unwrap_or_else(|| "Let's chat about this one at CG.".into())),
+            EventKind::ChatRequested => Some(note.unwrap_or_else(|| "Let’s chat about this one at CG.".into())),
             EventKind::Voided if deleting => Some("Deleted".into()),
             EventKind::Voided => Some(note.unwrap_or_else(|| "Logged by mistake".into())),
             _ => None,
@@ -1441,35 +1532,6 @@ impl App {
             note,
             request_key: None,
         }
-    }
-
-    fn is_giving_type(&self, type_id: &str) -> bool {
-        self.cat
-            .areas
-            .iter()
-            .any(|a| matches!(&a.display, Display::Months { activity_type } if activity_type == type_id))
-    }
-
-    fn month_in_cycle(&self, m: YearMonth) -> bool {
-        let start = (self.cat.cycle.start.year(), self.cat.cycle.start.month() as u8);
-        let end = (
-            self.today.min(self.cat.cycle.end).year(),
-            self.today.min(self.cat.cycle.end).month() as u8,
-        );
-        (start..=end).contains(&(m.year, m.month))
-    }
-
-    /// The cycle's months from `from` (the cycle start or a later join date) up to
-    /// this month, for the Giving ticks.
-    fn months_so_far(&self, from: Date) -> Vec<(i32, u8)> {
-        let last = self.today.min(self.cat.cycle.end);
-        let mut months = Vec::new();
-        let (mut y, mut m) = (from.year(), from.month() as u8);
-        while (y, m) <= (last.year(), last.month() as u8) {
-            months.push((y, m));
-            (y, m) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
-        }
-        months
     }
 
     fn local_date(&self, t: OffsetDateTime) -> Date {

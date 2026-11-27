@@ -42,17 +42,16 @@ Hosting choice (TBD).
 
 ## Open questions
 
-1. Is **Mobs** the same as Member, or does it differ in any permission?
-2. Is there an **Admin** role (create CGs, assign CGLs, reset passwords, run cycle
-   rollover)? Or does a developer do these directly?
-3. How are accounts created — self sign-up with a CG code, or created by CGL/admin?
-4. Password reset — via CGL/admin, or self-service (needs email)?
+1. Is **Mobs** the same as Member, or does it differ in any permission? *(Answered 2026-10-30: Mobs is a stage, not a separate role.)*
+2. Is there an **Admin** role (create CGs, assign CGLs, reset passwords, run cycle rollover)? Or does a developer do these directly? *(Answered 2026-11-27: Admin-only account creation and CG/CGL management; CGLs do not manage accounts.)*
+3. How are accounts created — self sign-up with a CG code, or created by CGL/admin? *(Answered 2026-11-27: Admin-only roster/account creation, paired with email sign-in so people enter their email to sign in — e.g. one-time login link or code.)*
+4. Password reset — via CGL/admin, or self-service (needs email)? *(Answered 2026-11-27: Email sign-in eliminates or simplifies password resets; email-based flow scheduled for next pass.)*
 5. Can a person be both a CGL and a member (tracking their own progress)?
 6. Can a CG have more than one CGL? Can a CGL lead more than one CG?
 7. Roughly how many users in the first cycle? (Affects hosting choice.)
-8. Any preferred stack or hosting, or existing church systems to fit with?
+8. Any preferred stack or hosting, or existing church systems to fit with? *(Stack chosen in 004: Cloudflare Workers + D1; monitoring added 2026-11-27.)*
 
 ## Acceptance (to be accepted, this intent needs…)
 
-- [ ] Questions 1–6 decided by the product owner
-- [ ] Questions 7–8 answered so spec.md can choose a stack
+- [ ] Email sign-in mechanism (magic link vs OTP code + email sender binding) & questions 5–7 decided for the next pass
+- [x] Stack chosen (`workers-rs` + D1) and Admin-only account model settled

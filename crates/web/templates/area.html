@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block content %}
-<p><a href="{{ back_href }}">‹ Back</a></p>
+<p><a href="{{ back_href }}">Back</a></p>
 <h1>{{ title }}</h1>
 {% if rows.is_empty() %}
-<div class="empty"><span class="ic" aria-hidden="true">{{ crate::views::icons::SPROUT|safe }}</span><h3>Nothing logged here yet</h3><p>Every step counts, however small.</p>{% if own %}<a class="btn" href="/log"><span class="ic" aria-hidden="true">{{ crate::views::icons::LOG|safe }}</span>Log something</a>{% endif %}</div>
+<div class="empty"><span class="ic" aria-hidden="true">{{ crate::views::icons::SPROUT|safe }}</span><h2>Nothing logged here yet</h2><p>Every step counts, however small.</p>{% if own %}<a class="btn" href="/log"><span class="ic" aria-hidden="true">{{ crate::views::icons::LOG|safe }}</span>Log something</a>{% endif %}</div>
 {% else %}
 <div class="card">
 {% for r in rows %}
@@ -13,7 +13,7 @@
   {% if let Some(n) = r.note %}<div class="note">{{ n }}</div>{% endif %}
   {% if let Some(t) = r.reflection %}<div class="reflection"><span class="ic" aria-hidden="true">{% if r.reflection_shared %}{{ crate::views::icons::MEMBERS|safe }}{% else %}{{ crate::views::icons::LOCK|safe }}{% endif %}</span><span>{{ t }}{% if r.reflection_shared %} <span class="muted">· shared with your CG</span>{% endif %}</span></div>{% endif %}
   {% if own && (r.can_withdraw || r.can_void) %}<form method="post" action="/items/{{ r.id }}/delete"><input type="hidden" name="back" value="{{ here }}"><button class="linkbtn danger"><span class="ic" aria-hidden="true">{{ crate::views::icons::DELETE|safe }}</span>Delete</button></form>
-  {% else if r.can_void %}<details><summary>Remove (logged by mistake)</summary><form method="post" action="/items/{{ r.id }}/void"><input type="hidden" name="back" value="{{ here }}"><input name="note" maxlength="120" value="Logged by mistake"><button class="btn small ghost">Remove</button></form></details>{% endif %}
+  {% else if r.can_void %}<details><summary>Remove (logged by mistake)</summary><form method="post" action="/items/{{ r.id }}/void"><input type="hidden" name="back" value="{{ here }}"><input name="note" maxlength="120" value="Logged by mistake" aria-label="Reason for removing"><button class="btn small ghost">Remove</button></form></details>{% endif %}
 </div><span class="chip {{ r.chip_class }}">{{ r.chip }}</span></div>
 {% endfor %}
 </div>

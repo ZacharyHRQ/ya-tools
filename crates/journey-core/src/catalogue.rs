@@ -1,26 +1,12 @@
-//! The catalogue: areas, activity types and stage rules, loaded from seed data.
+//! The catalogue: categories, activity types, stage rules, and quiz verses loaded from seed data.
 
 use std::collections::HashSet;
 use std::fmt;
 
 use serde::Deserialize;
-use time::Date;
-use time::macros::format_description;
 
-/// Number of stages in every staged area.
+/// Number of stages in every staged category.
 pub const STAGES: usize = 4;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Cycle {
-    pub start: Date,
-    pub end: Date,
-}
-
-impl Cycle {
-    pub fn contains(&self, day: Date) -> bool {
-        self.start <= day && day <= self.end
-    }
-}
 
 /// A stage condition, built from five rule kinds.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -59,7 +45,7 @@ pub struct Stage {
     pub rule: Option<Rule>,
 }
 
-/// How an area is shown on the member's home screen.
+/// How a category is shown on the member's home screen.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Display {
@@ -67,8 +53,6 @@ pub enum Display {
     Stages,
     /// A plain count of one activity type (e.g. PnP attended).
     Count { activity_type: String, label: String },
-    /// The months given in the cycle (Giving).
-    Months { activity_type: String },
     /// Whether one activity has been logged (e.g. baptised).
     YesNo {
         activity_type: String,
@@ -87,6 +71,9 @@ pub struct Area {
     /// Shown as a small "being finalised" note.
     #[serde(default)]
     pub note: Option<String>,
+    /// True for categories private to the member when `giving_visible_to_cgl` is off.
+    #[serde(default)]
+    pub member_only: bool,
     pub display: Display,
     #[serde(default)]
     pub stages: Vec<Stage>,
@@ -103,7 +90,6 @@ pub enum Field {
         #[serde(default)]
         placeholder: Option<String>,
     },
-    Month,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -131,39 +117,30 @@ pub struct ActivityType {
     /// Offered in the weekly check-in (things people typically do in a week or month).
     #[serde(default)]
     pub weekly: bool,
-    /// Counts fresh each cycle, with pro-rated targets (design 006). Other types
-    /// count whenever they happened.
-    #[serde(default)]
-    pub per_cycle: bool,
     #[serde(default)]
     pub retired: bool,
 }
 
-impl Area {
-    /// A staged area whose rules use a per-cycle type, so its targets are pro-rated.
-    pub fn is_pro_rated(&self, catalogue: &Catalogue) -> bool {
-        matches!(self.display, Display::Stages)
-            && self
-                .stages
-                .iter()
-                .filter_map(|s| s.rule.as_ref())
-                .flat_map(Rule::activity_types)
-                .any(|t| catalogue.activity_type(t).is_some_and(|t| t.per_cycle))
-    }
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct QuizVerse {
+    pub reference: String,
+    pub category: String,
+    pub text: String,
+    pub blank: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Catalogue {
-    pub cycle: Cycle,
     pub areas: Vec<Area>,
     pub activity_types: Vec<ActivityType>,
+    pub quiz_verses: Vec<QuizVerse>,
     pub giving_visible_to_cgl: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CatalogueError {
     Toml(String),
-    BadDate(String),
     DuplicateId(String),
     UnknownArea {
         activity_type: String,
@@ -184,11 +161,6 @@ pub enum CatalogueError {
         area: String,
         stage: usize,
     },
-    NeedsMonthField {
-        area: String,
-        activity_type: String,
-    },
-    CycleEndsBeforeStart,
     EmptyGroup {
         area: String,
     },
@@ -201,13 +173,15 @@ pub enum CatalogueError {
         activity_type: String,
         value: String,
     },
+    InvalidQuizVerse {
+        reference: String,
+    },
 }
 
 impl fmt::Display for CatalogueError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Toml(e) => write!(f, "catalogue is not valid TOML: {e}"),
-            Self::BadDate(d) => write!(f, "cycle date {d:?} is not YYYY-MM-DD"),
             Self::DuplicateId(id) => write!(f, "id {id:?} is used more than once"),
             Self::UnknownArea { activity_type, area } => {
                 write!(f, "activity type {activity_type:?} names unknown area {area:?}")
@@ -225,10 +199,6 @@ impl fmt::Display for CatalogueError {
                     "area {area:?} stage {stage} has a rule after a stage that is still being defined"
                 )
             }
-            Self::NeedsMonthField { area, activity_type } => {
-                write!(f, "area {area:?} shows months but {activity_type:?} has no month field")
-            }
-            Self::CycleEndsBeforeStart => write!(f, "cycle ends before it starts"),
             Self::EmptyGroup { area } => write!(f, "area {area:?} has an empty all_of / one_of"),
             Self::RetiredType { area, activity_type } => {
                 write!(
@@ -246,6 +216,12 @@ impl fmt::Display for CatalogueError {
                     "area {area:?} expects {activity_type:?} value {value:?}, which isn't one of its options"
                 )
             }
+            Self::InvalidQuizVerse { reference } => {
+                write!(
+                    f,
+                    "quiz verse {reference:?} must have text containing its blank keyword"
+                )
+            }
         }
     }
 }
@@ -257,17 +233,11 @@ impl std::error::Error for CatalogueError {}
 struct RawCatalogue {
     #[serde(default)]
     giving_visible_to_cgl: bool,
-    cycle: RawCycle,
     areas: Vec<Area>,
     #[serde(default)]
     activity_types: Vec<ActivityType>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawCycle {
-    start: String,
-    end: String,
+    #[serde(default)]
+    quiz_verses: Vec<QuizVerse>,
 }
 
 impl Catalogue {
@@ -275,12 +245,9 @@ impl Catalogue {
     pub fn parse(text: &str) -> Result<Catalogue, CatalogueError> {
         let raw: RawCatalogue = toml::from_str(text).map_err(|e| CatalogueError::Toml(e.to_string()))?;
         let catalogue = Catalogue {
-            cycle: Cycle {
-                start: parse_date(&raw.cycle.start)?,
-                end: parse_date(&raw.cycle.end)?,
-            },
             areas: raw.areas,
             activity_types: raw.activity_types,
+            quiz_verses: raw.quiz_verses,
             giving_visible_to_cgl: raw.giving_visible_to_cgl,
         };
         catalogue.validate()?;
@@ -300,10 +267,19 @@ impl Catalogue {
         self.activity_type(activity_type).map(|t| t.area.as_str())
     }
 
+    /// True if `area` is hidden from CGLs under the current `giving_visible_to_cgl` setting.
+    pub fn is_member_only(&self, area: &Area) -> bool {
+        area.member_only && !self.giving_visible_to_cgl
+    }
+
+    /// True if `type_id` belongs to a member-only category.
+    pub fn is_member_only_type(&self, type_id: &str) -> bool {
+        self.area_of(type_id)
+            .and_then(|a| self.area(a))
+            .is_some_and(|a| self.is_member_only(a))
+    }
+
     fn validate(&self) -> Result<(), CatalogueError> {
-        if self.cycle.start > self.cycle.end {
-            return Err(CatalogueError::CycleEndsBeforeStart);
-        }
         let mut seen = HashSet::new();
         for id in self
             .areas
@@ -325,6 +301,20 @@ impl Catalogue {
         }
         for area in &self.areas {
             self.validate_area(area)?;
+        }
+        for q in &self.quiz_verses {
+            let ref_trim = q.reference.trim();
+            let text_trim = q.text.trim();
+            let blank_trim = q.blank.trim();
+            if ref_trim.is_empty()
+                || text_trim.is_empty()
+                || blank_trim.is_empty()
+                || !text_trim.to_lowercase().contains(&blank_trim.to_lowercase())
+            {
+                return Err(CatalogueError::InvalidQuizVerse {
+                    reference: q.reference.clone(),
+                });
+            }
         }
         Ok(())
     }
@@ -369,19 +359,11 @@ impl Catalogue {
                     }
                 }
             }
-            Display::Count { activity_type, .. }
-            | Display::Months { activity_type }
-            | Display::YesNo { activity_type, .. } => {
+            Display::Count { activity_type, .. } | Display::YesNo { activity_type, .. } => {
                 if !area.stages.is_empty() {
                     return Err(CatalogueError::StagesNotAllowed { area: area.id.clone() });
                 }
-                let t = known(activity_type)?;
-                if matches!(area.display, Display::Months { .. }) && t.field != Some(Field::Month) {
-                    return Err(CatalogueError::NeedsMonthField {
-                        area: area.id.clone(),
-                        activity_type: activity_type.clone(),
-                    });
-                }
+                known(activity_type)?;
             }
         }
         Ok(())
@@ -444,9 +426,4 @@ impl Rule {
             rules.iter().for_each(|r| r.visit(f));
         }
     }
-}
-
-fn parse_date(text: &str) -> Result<Date, CatalogueError> {
-    Date::parse(text, format_description!("[year]-[month]-[day]"))
-        .map_err(|_| CatalogueError::BadDate(text.to_string()))
 }

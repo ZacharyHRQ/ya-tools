@@ -59,7 +59,7 @@ fn member_log(entries: &[(&str, Option<&str>)]) -> Vec<Item> {
 
 fn stage(items: &[Item], area: &str) -> u8 {
     let cat = seed();
-    match area_view(&cat, area, items, &cat.cycle) {
+    match area_view(&cat, area, items) {
         Some(AreaView::Stages { stage, .. }) => stage,
         other => panic!("{other:?}"),
     }
@@ -277,7 +277,7 @@ fn distinct_ignores_items_without_a_value() {
     // "book" needs no confirming, so these entries count straight away.
     let items = member_log(&[("book", None), ("book", None), ("book", Some("Acts"))]);
     let cat = seed();
-    match area_view(&cat, "word", &items, &cat.cycle) {
+    match area_view(&cat, "word", &items) {
         Some(AreaView::Stages { progress, .. }) => assert_eq!(progress, "0 gospels · 0 verses · 1 other book"),
         other => panic!("{other:?}"),
     }
@@ -297,7 +297,7 @@ fn serving_progress_lists_places() {
         ("served", Some("zone")),
         ("served", Some("CG")),
     ]);
-    match area_view(&cat, "serving", &items, &cat.cycle) {
+    match area_view(&cat, "serving", &items) {
         Some(AreaView::Stages { progress, stage, .. }) => {
             assert_eq!(stage, 1);
             assert_eq!(progress, "Served in: Zone, CG");
@@ -350,10 +350,10 @@ fn seed_with(from: &str, to: &str) -> Result<Catalogue, CatalogueError> {
 
 #[test]
 fn validation_rejects_bad_catalogues() {
-    assert_eq!(
-        seed_with("end = \"2026-12-31\"", "end = \"2025-12-31\"").unwrap_err(),
-        CatalogueError::CycleEndsBeforeStart
-    );
+    assert!(matches!(
+        seed_with("blank = \"lamp\"", "blank = \"missing\""),
+        Err(CatalogueError::InvalidQuizVerse { .. })
+    ));
     assert!(matches!(
         seed_with(
             "{ has = { type = \"begin\", value = \"Begin 1\" } }",
@@ -377,8 +377,8 @@ fn validation_rejects_bad_catalogues() {
     ));
     assert!(matches!(
         seed_with(
-            "display = { kind = \"count\", activity_type = \"pnp\", label = \"PnP attended this cycle\" }",
-            "display = { kind = \"count\", activity_type = \"pnp\", label = \"PnP attended this cycle\" }\n\n[[areas.stages]]\nnext_step = \"x\""
+            "display = { kind = \"yes_no\", activity_type = \"baptised\", yes = \"Baptised\", no = \"Not yet baptised\" }",
+            "display = { kind = \"yes_no\", activity_type = \"baptised\", yes = \"Baptised\", no = \"Not yet baptised\" }\n\n[[areas.stages]]\nnext_step = \"x\""
         ),
         Err(CatalogueError::StagesNotAllowed { .. })
     ));
@@ -387,6 +387,9 @@ fn validation_rejects_bad_catalogues() {
 
 #[test]
 fn errors_explain_themselves() {
-    let e = seed_with("end = \"2026-12-31\"", "end = \"2025-12-31\"").unwrap_err();
-    assert_eq!(e.to_string(), "cycle ends before it starts");
+    let e = seed_with("blank = \"lamp\"", "blank = \"missing\"").unwrap_err();
+    assert_eq!(
+        e.to_string(),
+        "quiz verse \"Psalm 119:105\" must have text containing its blank keyword"
+    );
 }

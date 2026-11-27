@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><h1>Verse quiz</h1><a class="btn small ghost" href="/guide"><span class="ic" aria-hidden="true">{{ crate::views::icons::GUIDE|safe }}</span>Guide &amp; rubrics</a></div>
+<p class="sub">Practise the category verses and memory verses at your own pace. Nothing is graded or ranked.</p>
+
+<section id="quiz-app" hidden>
+  <div class="quiz-modes" role="group" aria-label="Quiz mode">
+    <button type="button" class="pill on" data-mode="match" aria-pressed="true">Match the verse</button>
+    <button type="button" class="pill" data-mode="blank" aria-pressed="false">Fill in the blank</button>
+  </div>
+  <div class="card quiz-card">
+    <div class="meta" id="quiz-cat"></div>
+    <blockquote class="quiz-quote" id="quiz-q"></blockquote>
+    <div class="quiz-ref meta" id="quiz-ref" hidden></div>
+    <div class="quiz-choices" id="quiz-choices"></div>
+    <div class="quiz-feedback" id="quiz-fb" role="status" aria-live="polite" hidden></div>
+    <div class="quiz-foot">
+      <span class="meta" id="quiz-count">Practised: 0</span>
+      <button type="button" class="btn small" id="quiz-next" hidden>Next verse</button>
+    </div>
+  </div>
+</section>
+
+<hr class="divider">
+<h2>Study sheet</h2>
+<p class="sub">Tap any verse to read it in full.</p>
+<div class="stagger">
+{% for v in verses %}
+<details class="area quiz-verse" data-ref="{{ v.reference }}" data-category="{{ v.category }}" data-text="{{ v.text }}" data-blank="{{ v.blank }}">
+  <summary><span><strong>{{ v.reference }}</strong> <span class="meta">· {{ v.category }}</span></span><span class="ic" aria-hidden="true">{{ crate::views::icons::CHEVRON|safe }}</span></summary>
+  <div class="summary-body"><div class="verse">“{{ v.text }}”</div></div>
+</details>
+{% endfor %}
+</div>
+
+{% if !my_verses.is_empty() %}
+<hr class="divider">
+<h2>Verses you’ve logged</h2>
+<p class="sub">Verses you’ve recorded in Growing in Word.</p>
+<ul class="pill-list">
+{% for r in my_verses %}<li>{{ r }}</li>{% endfor %}
+</ul>
+{% endif %}
+
+<script>
+  (() => {
+    const items = Array.from(document.querySelectorAll(".quiz-verse")).map((el) => ({
+      ref: el.dataset.ref,
+      cat: el.dataset.category,
+      text: el.dataset.text,
+      blank: el.dataset.blank,
+    }));
+    if (items.length < 4) return;
+
+    const app = document.getElementById("quiz-app");
+    const catEl = document.getElementById("quiz-cat");
+    const qEl = document.getElementById("quiz-q");
+    const refEl = document.getElementById("quiz-ref");
+    const choicesEl = document.getElementById("quiz-choices");
+    const fbEl = document.getElementById("quiz-fb");
+    const nextBtn = document.getElementById("quiz-next");
+    const countEl = document.getElementById("quiz-count");
+    const modeBtns = Array.from(document.querySelectorAll("[data-mode]"));
+
+    let mode = "match";
+    let practised = 0;
+    let deck = [];
+    let current = null;
+
+    const shuffle = (arr) => {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    };
+
+    const nextItem = () => {
+      if (deck.length === 0) deck = shuffle(items);
+      return deck.pop();
+    };
+
+    const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+    const render = () => {
+      current = nextItem();
+      fbEl.hidden = true;
+      fbEl.textContent = "";
+      nextBtn.hidden = true;
+      catEl.textContent = current.cat;
+
+      if (mode === "match") {
+        qEl.textContent = `“${current.text}”`;
+        refEl.hidden = true;
+      } else {
+        const re = new RegExp(`\\b${esc(current.blank)}\\b`, "i");
+        qEl.textContent = `“${current.text.replace(re, "_____")}”`;
+        refEl.textContent = current.ref;
+        refEl.hidden = false;
+      }
+
+      const answer = mode === "match" ? current.ref : current.blank;
+      const seen = new Set([answer.toLowerCase()]);
+      const distractors = [];
+      for (const other of shuffle(items)) {
+        const cand = mode === "match" ? other.ref : other.blank;
+        if (!seen.has(cand.toLowerCase())) {
+          seen.add(cand.toLowerCase());
+          distractors.push(cand);
+          if (distractors.length === 3) break;
+        }
+      }
+      const options = shuffle([answer, ...distractors]);
+
+      choicesEl.innerHTML = "";
+      options.forEach((opt) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "choice-btn";
+        btn.textContent = opt;
+        btn.addEventListener("click", () => {
+          const all = choicesEl.querySelectorAll("button");
+          all.forEach((b) => {
+            b.disabled = true;
+            if (b.textContent === answer) b.classList.add("correct");
+          });
+          if (opt === answer) {
+            fbEl.textContent = `Well remembered: ${current.ref}.`;
+            fbEl.className = "quiz-feedback ok";
+          } else {
+            btn.classList.add("wrong");
+            fbEl.textContent = `Close: it’s ${answer} (${current.ref}).`;
+            fbEl.className = "quiz-feedback nudge";
+          }
+          fbEl.hidden = false;
+          practised += 1;
+          countEl.textContent = `Practised: ${practised}`;
+          nextBtn.hidden = false;
+        });
+        choicesEl.appendChild(btn);
+      });
+    };
+
+    modeBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        mode = btn.dataset.mode;
+        modeBtns.forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle("on", active);
+          b.setAttribute("aria-pressed", active ? "true" : "false");
+        });
+        render();
+      });
+    });
+
+    nextBtn.addEventListener("click", render);
+    app.hidden = false;
+    render();
+  })();
+</script>
+{% endblock %}

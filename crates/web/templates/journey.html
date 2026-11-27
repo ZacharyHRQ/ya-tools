@@ -1,17 +1,41 @@
 {% extends "base.html" %}
 {% block content %}
-{% if let Some(back) = back_href %}<p><a href="{{ back }}">‹ Back</a></p>{% endif %}
-<h1>{{ heading }}</h1>
+{% if let Some(back) = back_href %}<p><a href="{{ back }}">Back</a></p>{% endif %}
+<div class="page-head"><h1>{{ heading }}</h1><a class="btn small ghost" href="/guide"><span class="ic" aria-hidden="true">{{ crate::views::icons::GUIDE|safe }}</span>Guide &amp; rubrics</a></div>
 <p class="sub">{{ subtitle }}</p>
 {% if !road.is_empty() %}<section class="overall" aria-label="Overall stage">
-  <div class="card-h"><h2>Overall stage</h2><a href="/guide">About the stages ›</a></div>
-  {% if first_step_ahead %}<p class="first-step">{{ here_label }}: the first step is ahead. Reach stage 1 in every area to start the road.</p>{% endif %}
+  <div class="card-h"><h2>Overall stage</h2><a href="/guide#rubrics">View rubrics</a></div>
+  {% if let Some(ov) = overall_summary %}
+  <div class="stage-now{% if ov.started %} started{% endif %}">
+    <span class="stage-pill">{{ ov.badge }}</span>
+    <div class="stage-title">{{ ov.headline }}</div>
+    <div class="stage-progress">{{ ov.progress }}</div>
+  </div>
+  {% endif %}
   <ol class="road">
-  {% for s in road %}<li class="{% if s.reached %}reached{% endif %}{% if s.here %} here{% endif %}"{% if s.here %} aria-current="step"{% endif %}><span class="rdot" aria-hidden="true"></span><span class="rname"><span class="rnum">{{ s.n }}</span> {{ s.name }}</span>{% if s.here %}<span class="chip counts">{{ here_label }}</span>{% endif %}</li>
+  {% for s in road %}<li class="{% if s.reached %}reached{% endif %}{% if s.here %} here{% else if s.next %} next{% endif %}"{% if s.here %} aria-current="step"{% endif %}><span class="rmark" aria-hidden="true">{{ s.n }}</span><span class="rname">{{ s.name }}</span>{% if s.here %}<span class="chip counts">{{ here_label }}</span>{% else if s.next %}<span class="road-next">Up next</span>{% endif %}</li>
   {% endfor %}</ol>
   <div class="meta">{{ overall_note }}</div>
 </section>{% endif %}
 {% if let Some(lines) = focus %}<section class="focus" aria-label="Your CG together"><div class="meta">Your CG</div>{% for l in lines %}<div>{{ l }}</div>{% endfor %}</section>{% endif %}
+{% if let Some(r) = radar %}
+<section class="card radar-card" aria-label="Journey snapshot">
+  <div class="card-h"><h2>Journey snapshot</h2><span class="meta">Your categories</span></div>
+  <svg class="radarchart" viewBox="0 0 {{ r.width }} {{ r.height }}" role="img" aria-label="{{ r.aria_label }}">
+    {% for ring in r.rings %}<polygon class="ring" points="{{ ring }}"/>{% endfor %}
+    {% for (sx, sy) in r.spokes %}<line class="spoke" x1="{{ r.cx }}" y1="{{ r.cy }}" x2="{{ sx }}" y2="{{ sy }}"/>{% endfor %}
+    <polygon class="rpoly" points="{{ r.polygon }}"/>
+    {% for (dx, dy, tip) in r.dots %}<circle class="rdot-pt" cx="{{ dx }}" cy="{{ dy }}" r="3.5"><title>{{ tip }}</title></circle>{% endfor %}
+    {% for (lx, ly, anchor, name) in r.labels %}<text class="rlabel" x="{{ lx }}" y="{{ ly }}" text-anchor="{{ anchor }}">{{ name }}</text>{% endfor %}
+  </svg>
+  {% if r.strengths.is_some() || r.areas_to_grow.is_some() %}
+  <div class="insights">
+    {% if let Some(s) = r.strengths %}<div><strong>Strengths:</strong> {{ s }}</div>{% endif %}
+    {% if let Some(g) = r.areas_to_grow %}<div><strong>Areas to grow:</strong> {{ g }}</div>{% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endif %}
 {% if own %}
 <section class="week" aria-label="Your week">
   <a class="btn wide" href="/checkin"><span class="ic" aria-hidden="true">{{ crate::views::icons::MY_LOG|safe }}</span>Weekly check-in</a>
@@ -26,27 +50,41 @@
 {% else %}
 <p><a class="btn wide" href="{{ log_href }}"><span class="ic" aria-hidden="true">{{ crate::views::icons::LOG|safe }}</span>Log something</a></p>
 {% endif %}
-{% if own %}<section class="goals-home" aria-label="Your goals"><div class="card-h"><h2>Your goals</h2><a href="/goals">{% if current.is_empty() %}Set a goal{% else %}All goals{% endif %} ›</a></div>
+{% if own %}<section class="goals-home" aria-label="Your goals"><div class="card-h"><h2>Your goals</h2><a href="/goals">{% if current.is_empty() %}Set a goal{% else %}All goals{% endif %}</a></div>
 {% if current.is_empty() %}<p class="meta">Set your own goals for this month or this year, like finishing a book or inviting a friend.</p>{% endif %}
 {% include "goal_list.html" %}</section>{% endif %}
-<ul class="overview" aria-label="Overview of every area">
-{% for r in overview %}<li><a href="{{ r.href }}"><span>{{ r.name }}</span>{% if let Some(t) = r.text %}<span class="txt">{{ t }}</span>{% else %}<span class="cells" role="img" aria-label="{{ r.reached }} of 4 stages">{% for on in r.dots %}<span class="cell{% if *on %} on{% endif %}"></span>{% endfor %}</span>{% endif %}</a></li>
-{% endfor %}</ul>
-<div class="stagger">
+<hr class="divider">
+<div class="card-h progress-h"><h2>Progress summary</h2><span class="meta">Tap to expand</span></div>
+<div class="summary-list stagger" aria-label="Progress summary by category">
 {% for c in cards %}
-<a class="card" href="{{ c.href }}">
-  <div class="card-h"><h3>{{ c.name }}</h3>{% if c.note.is_some() %}<span class="tag">being finalised</span>{% endif %}</div>
-  {% if let Some((text, reference)) = c.verse %}<div class="verse">{{ text }}</div>{% if !reference.is_empty() %}<div class="verse-ref">{{ reference }}</div>{% endif %}{% endif %}
-  {% if !c.dots.is_empty() %}
-  <div class="path">{% for on in c.dots %}{% if !loop.first %}<span class="seg{% if *on %} on{% endif %}"></span>{% endif %}<span class="dot{% if *on %} on{% endif %}"></span>{% endfor %}</div>
-  {% endif %}
-  <div class="headline">{{ c.headline }}</div>
-  {% if let Some(d) = c.detail %}<div class="detail">{{ d }}</div>{% endif %}
-  {% if let Some(n) = c.next_step %}<div class="next">{{ n }}</div>{% endif %}
-  {% if !c.months.is_empty() %}<div class="months">{% for (m, on) in c.months %}<span class="month{% if *on %} on{% endif %}">{{ m }}</span>{% endfor %}</div>{% endif %}
-  {% if let Some(note) = c.note %}<div class="detail">{{ note }}</div>{% endif %}
-  {% if let Some(w) = c.waiting %}<div class="waiting">{{ w }}</div>{% endif %}
-</a>
+<details class="summary-item">
+  <summary>
+    <span class="s-name">{{ c.name }}{% if c.note.is_some() %} <span class="tag">being finalised</span>{% endif %}</span>
+    <span class="s-right">
+      {% if let Some(t) = c.summary_text %}<span class="txt">{{ t }}</span>{% else %}<span class="cells" role="img" aria-label="{{ c.reached }} of 4 stages">{% for on in c.dots %}<span class="cell{% if *on %} on{% endif %}"></span>{% endfor %}</span>{% endif %}
+      <span class="ic chev" aria-hidden="true">{{ crate::views::icons::CHEVRON|safe }}</span>
+    </span>
+  </summary>
+  <div class="summary-body">
+    {% if let Some((text, reference)) = c.verse %}<div class="verse">{{ text }}</div>{% if !reference.is_empty() %}<div class="verse-ref">{{ reference }}</div>{% endif %}{% endif %}
+    {% if !c.dots.is_empty() %}
+    <div class="path">{% for on in c.dots %}{% if !loop.first %}<span class="seg{% if *on %} on{% endif %}"></span>{% endif %}<span class="stage-node{% if *on %} on{% endif %}"></span>{% endfor %}</div>
+    {% endif %}
+    <div class="headline">{{ c.headline }}</div>
+    {% if !c.progress_parts.is_empty() %}
+    <ul class="progress-stats">{% for p in c.progress_parts %}<li>{{ p }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if let Some(n) = c.next_step %}<div class="next">{{ n }}</div>{% endif %}
+    {% if let Some(note) = c.note %}<div class="detail">{{ note }}</div>{% endif %}
+    {% if let Some(w) = c.waiting %}<div class="waiting">{{ w }}</div>{% endif %}
+    {% if !c.log_actions.is_empty() %}
+    <div class="summary-actions" aria-label="Log in {{ c.name }}">
+      {% for (href, label) in c.log_actions %}<a class="btn small ghost summary-log" href="{{ href }}"><span class="ic" aria-hidden="true">{{ crate::views::icons::LOG|safe }}</span>{{ label }}</a>{% endfor %}
+    </div>
+    {% endif %}
+    <div class="summary-foot"><a class="linkbtn" href="{{ c.href }}">View entries</a></div>
+  </div>
+</details>
 {% endfor %}
 </div>
 {% endblock %}

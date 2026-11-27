@@ -1,5 +1,5 @@
-# Brighton Journey catalogue: seed data for areas, activity types and stage rules.
-# Verses are proposed (from Bryan's prototype, 2026-10-30), pending owner sign-off.
+# Brighton Journey catalogue: seed data for areas, activity types, stage rules and quiz verses.
+# Verses come from docs/source/2026-11-17-stage-and-areas/YA Milestones Stage and areas description.docx.
 # Source of truth for values: docs/domain/brighton-journey.md. Change that doc first.
 #
 # Rule kinds (stage conditions):
@@ -10,22 +10,15 @@
 # A stage without `rule` is "still being defined"; no later stage may have a rule.
 # Activity type ids are permanent: retire them (retired = true), never delete or reuse.
 # weekly = true puts a type in the weekly check-in.
-# per_cycle = true: counts fresh each cycle, and `count` targets are pro-rated to
-#   the member's time in the cycle (design 006). Other types count whenever they
-#   happened. A stage's next_step may use {n} (scaled target) and {s} (plural).
 
 giving_visible_to_cgl = false   # open question in design 004: default is member-only
-
-[cycle]
-start = "2026-01-01"
-end = "2026-12-31"
 
 # ---------------------------------------------------------------- areas
 
 [[areas]]
 id = "word"
 name = "Growing in Word"
-verse = "Your word is a lamp for my feet, a light on my path. — Psalm 119:105"
+verse = "Your word is a lamp to my feet and a light to my path. — Psalm 119:105"
 display = { kind = "stages" }
 
 [[areas.stages]]
@@ -47,19 +40,36 @@ rule = { all_of = [ { distinct = { type = "gospel", n = 4 } }, { distinct = { ty
 [[areas]]
 id = "membership"
 name = "Membership"
-verse = "So in Christ we, though many, form one body. — Romans 12:5"
+verse = "And let us consider how we may spur one another on towards love and good deeds, not giving up meeting together, as some are in the habit of doing, but encouraging one another – and all the more as you see the Day approaching. — Hebrews 10:24–25"
 display = { kind = "yes_no", activity_type = "baptised", yes = "Baptised", no = "Not yet baptised" }
 
 [[areas]]
 id = "giving"
 name = "Giving"
-verse = "God loves a cheerful giver. — 2 Corinthians 9:7"
-display = { kind = "months", activity_type = "gave" }
+verse = "Trust in the Lord with all your heart and lean not on your own understanding; in all your ways submit to him, and he will make your paths straight. — Proverbs 3:5–6"
+member_only = true
+display = { kind = "stages" }
+
+[[areas.stages]]
+next_step = "Start giving (any band)"
+rule = { has = { type = "gave" } }
+
+[[areas.stages]]
+next_step = "Give regularly (3 times) or give 5–9% of income"
+rule = { one_of = [ { has = { type = "gave", value = "5–9% of income" } }, { has = { type = "gave", value = "≥10% of income" } }, { count = { type = "gave", n = 3 } } ] }
+
+[[areas.stages]]
+next_step = "Give 5–9% of income"
+rule = { one_of = [ { has = { type = "gave", value = "5–9% of income" } }, { has = { type = "gave", value = "≥10% of income" } } ] }
+
+[[areas.stages]]
+next_step = "Give ≥10% of income"
+rule = { has = { type = "gave", value = "≥10% of income" } }
 
 [[areas]]
 id = "serving"
 name = "Serving"
-verse = "Serve one another humbly in love. — Galatians 5:13"
+verse = "For even the Son of Man did not come to be served, but to serve, and to give his life as a ransom for many. — Mark 10:45"
 display = { kind = "stages" }
 
 [[areas.stages]]
@@ -82,7 +92,7 @@ rule = { all_of = [ { has = { type = "served", value = "Zone" } }, { has = { typ
 [[areas]]
 id = "mentoring"
 name = "Mentoring"
-verse = "Entrust to reliable people who will also be qualified to teach others. — 2 Timothy 2:2"
+verse = "And the things you have heard me say in the presence of many witnesses entrust to reliable people who will also be qualified to teach others. — 2 Timothy 2:2"
 display = { kind = "stages" }
 
 [[areas.stages]]
@@ -104,15 +114,29 @@ rule = { count = { type = "begin_taught", n = 1 } }
 [[areas]]
 id = "prayer"
 name = "Prayer"
-verse = "Devote yourselves to prayer, being watchful and thankful. — Colossians 4:2"
-note = "Your Prayer stage will show once pro-rated tracking is ready, so joining partway through the year is fair."
-display = { kind = "count", activity_type = "pnp", label = "PnP attended this cycle" }
+verse = "The Lord makes firm the steps of the one who delights in him; though he may stumble, he will not fall, for the Lord upholds him with his hand. — Psalm 37:23–24"
+display = { kind = "stages" }
+
+[[areas.stages]]
+next_step = "Attend 1 PnP"
+rule = { count = { type = "pnp", n = 1 } }
+
+[[areas.stages]]
+next_step = "Attend 3 PnP"
+rule = { count = { type = "pnp", n = 3 } }
+
+[[areas.stages]]
+next_step = "Attend 8 PnP"
+rule = { count = { type = "pnp", n = 8 } }
+
+[[areas.stages]]
+next_step = "Attend 10 PnP"
+rule = { count = { type = "pnp", n = 10 } }
 
 [[areas]]
 id = "equipping"
 name = "Equipping"
-verse = "To equip his people for works of service. — Ephesians 4:12"
-note = "Stage 3 (finishing a whole module) is still being defined."
+verse = "All Scripture is God-breathed and is useful for teaching, rebuking, correcting and training in righteousness, so that the servant of God may be thoroughly equipped for every good work. — 2 Timothy 3:16–17"
 display = { kind = "stages" }
 
 [[areas.stages]]
@@ -120,20 +144,22 @@ next_step = "Attend 1 Equipping lesson"
 rule = { count = { type = "lesson", n = 1 } }
 
 [[areas.stages]]
-next_step = "Attend {n} Equipping lesson{s}"
+next_step = "Attend 3 Equipping lessons"
 rule = { count = { type = "lesson", n = 3 } }
 
 [[areas.stages]]
-next_step = "Stage 3 is still being defined"
+next_step = "Complete 1 Equipping module"
+rule = { count = { type = "equipping_module", n = 1 } }
 
 [[areas.stages]]
-next_step = "Stage 4 is still being defined"
+next_step = "Attend 10 Equipping lessons"
+rule = { count = { type = "lesson", n = 10 } }
 
 [[areas]]
 id = "missions"
 name = "Missions"
-verse = "Go and make disciples of all nations. — Matthew 28:19"
-note = "Stages 1–2 are still being clarified."
+verse = "Therefore go and make disciples of all nations, baptising them in the name of the Father and of the Son and of the Holy Spirit, and teaching them to obey everything I have commanded you. And surely I am with you always, to the very end of the age. — Matthew 28:19–20"
+note = "Stages 1–2 rubric to be refined later."
 display = { kind = "stages" }
 
 [[areas.stages]]
@@ -155,7 +181,7 @@ rule = { count = { type = "trip", n = 2 } }
 [[areas]]
 id = "goodworks"
 name = "Good Works"
-verse = "Let your light shine before others, that they may see your good deeds. — Matthew 5:16"
+verse = "In the same way, faith by itself, if it is not accompanied by action, is dead. — James 2:17"
 display = { kind = "stages" }
 
 [[areas.stages]]
@@ -177,8 +203,7 @@ rule = { one_of = [ { count = { type = "gw_event", n = 3 } }, { count = { type =
 [[areas]]
 id = "evangelism"
 name = "Evangelism"
-verse = "Always be prepared to give an answer for the hope that you have. — 1 Peter 3:15"
-note = "Stage 3 counts invitations only for now; \"invitee signed up\" and stage 4 wait on how to record other people."
+verse = "How, then, can they call on the one they have not believed in? And how can they believe in the one of whom they have not heard? And how can they hear without someone preaching to them? And how can anyone preach unless they are sent? As it is written: ‘How beautiful are the feet of those who bring good news!’ — Romans 10:14–15"
 display = { kind = "stages" }
 
 [[areas.stages]]
@@ -190,11 +215,12 @@ next_step = "Invite another friend"
 rule = { count = { type = "invite", n = 2 } }
 
 [[areas.stages]]
-next_step = "Invite a third friend"
-rule = { count = { type = "invite", n = 3 } }
+next_step = "Invite 3 friends, or see 1 friend join a CG"
+rule = { one_of = [ { count = { type = "invite", n = 3 } }, { count = { type = "invitee_joined", n = 1 } } ] }
 
 [[areas.stages]]
-next_step = "Stage 4 is still being defined"
+next_step = "See 2 invited friends stay in a CG"
+rule = { count = { type = "invitee_joined", n = 2 } }
 
 # ---------------------------------------------------------------- activity types
 
@@ -237,11 +263,12 @@ label = "Baptised"
 [[activity_types]]
 id = "gave"
 weekly = true
-per_cycle = true
 area = "giving"
-label = "I gave this month"
-short_label = "Gave this month"
-field = { kind = "month" }
+label = "Logged giving"
+short_label = "Giving"
+progress_label = "Giving band"
+hint = "Private: only you can see your giving."
+field = { kind = "pick", options = ["<5% of income", "5–9% of income", "≥10% of income"] }
 
 [[activity_types]]
 id = "served"
@@ -271,21 +298,29 @@ field = { kind = "pick", options = ["Begin 1", "Begin 2", "Begin 3", "Begin 4"] 
 [[activity_types]]
 id = "pnp"
 weekly = true
-per_cycle = true
 area = "prayer"
 label = "Attended PnP"
 short_label = "PnP"
+progress_label = "PnP attended"
+progress_label_one = "PnP attended"
 hint = "PnP: the church's prayer meeting."
 
 [[activity_types]]
 id = "lesson"
 weekly = true
-per_cycle = true
 area = "equipping"
 label = "Attended an Equipping lesson"
 short_label = "Equipping"
 progress_label = "lessons attended"
 progress_label_one = "lesson attended"
+field = { kind = "text", placeholder = "e.g. Foundations" }
+
+[[activity_types]]
+id = "equipping_module"
+area = "equipping"
+label = "Completed an Equipping module"
+progress_label = "modules completed"
+progress_label_one = "module completed"
 field = { kind = "text", placeholder = "e.g. Foundations" }
 
 [[activity_types]]
@@ -325,3 +360,109 @@ label = "Invited a friend"
 short_label = "Invited a friend"
 progress_label = "friends invited"
 progress_label_one = "friend invited"
+
+[[activity_types]]
+id = "invitee_joined"
+area = "evangelism"
+label = "Invited friend joined a CG"
+progress_label = "friends joined CG"
+progress_label_one = "friend joined CG"
+hint = "No names needed: just record the milestone."
+
+# ---------------------------------------------------------------- quiz verses
+
+[[quiz_verses]]
+reference = "Psalm 119:105"
+category = "Growing in Word"
+text = "Your word is a lamp for my feet, a light on my path."
+blank = "lamp"
+
+[[quiz_verses]]
+reference = "Hebrews 10:24–25"
+category = "Membership"
+text = "And let us consider how we may spur one another on towards love and good deeds, not giving up meeting together, as some are in the habit of doing, but encouraging one another – and all the more as you see the Day approaching."
+blank = "encouraging"
+
+[[quiz_verses]]
+reference = "Proverbs 3:5–6"
+category = "Giving"
+text = "Trust in the Lord with all your heart and lean not on your own understanding; in all your ways submit to him, and he will make your paths straight."
+blank = "Trust"
+
+[[quiz_verses]]
+reference = "Mark 10:45"
+category = "Serving"
+text = "For even the Son of Man did not come to be served, but to serve, and to give his life as a ransom for many."
+blank = "serve"
+
+[[quiz_verses]]
+reference = "2 Timothy 2:2"
+category = "Mentoring"
+text = "And the things you have heard me say in the presence of many witnesses entrust to reliable people who will also be qualified to teach others."
+blank = "entrust"
+
+[[quiz_verses]]
+reference = "Psalm 37:23–24"
+category = "Prayer"
+text = "The Lord makes firm the steps of the one who delights in him; though he may stumble, he will not fall, for the Lord upholds him with his hand."
+blank = "delights"
+
+[[quiz_verses]]
+reference = "2 Timothy 3:16–17"
+category = "Equipping"
+text = "All Scripture is God-breathed and is useful for teaching, rebuking, correcting and training in righteousness, so that the servant of God may be thoroughly equipped for every good work."
+blank = "equipped"
+
+[[quiz_verses]]
+reference = "Matthew 28:19–20"
+category = "Missions"
+text = "Therefore go and make disciples of all nations, baptising them in the name of the Father and of the Son and of the Holy Spirit, and teaching them to obey everything I have commanded you. And surely I am with you always, to the very end of the age."
+blank = "disciples"
+
+[[quiz_verses]]
+reference = "James 2:17"
+category = "Good Works"
+text = "In the same way, faith by itself, if it is not accompanied by action, is dead."
+blank = "action"
+
+[[quiz_verses]]
+reference = "Romans 10:14–15"
+category = "Evangelism"
+text = "How, then, can they call on the one they have not believed in? And how can they believe in the one of whom they have not heard? And how can they hear without someone preaching to them? And how can anyone preach unless they are sent? As it is written: ‘How beautiful are the feet of those who bring good news!’"
+blank = "beautiful"
+
+[[quiz_verses]]
+reference = "Proverbs 27:17"
+category = "Memory verse"
+text = "As iron sharpens iron, so one person sharpens another."
+blank = "sharpens"
+
+[[quiz_verses]]
+reference = "John 3:16"
+category = "Memory verse"
+text = "For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life."
+blank = "loved"
+
+[[quiz_verses]]
+reference = "Romans 12:1"
+category = "Memory verse"
+text = "I beseech you therefore, brethren, by the mercies of God, that ye present your bodies a living sacrifice, holy, acceptable unto God, which is your reasonable service."
+blank = "sacrifice"
+
+[[quiz_verses]]
+reference = "Philippians 4:6"
+category = "Memory verse"
+text = "Be careful for nothing; but in every thing by prayer and supplication with thanksgiving let your requests be made known unto God."
+blank = "thanksgiving"
+
+[[quiz_verses]]
+reference = "Joshua 1:9"
+category = "Memory verse"
+text = "Have not I commanded thee? Be strong and of a good courage; be not afraid, neither be thou dismayed: for the Lord thy God is with thee whithersoever thou goest."
+blank = "courage"
+
+[[quiz_verses]]
+reference = "Micah 6:8"
+category = "Memory verse"
+text = "He hath shewed thee, O man, what is good; and what doth the Lord require of thee, but to do justly, and to love mercy, and to walk humbly with thy God?"
+blank = "humbly"

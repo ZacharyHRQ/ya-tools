@@ -1,27 +1,22 @@
 {% extends "base.html" %}
 {% block content %}
-<p><a href="/">‹ Back</a></p>
+<p><a href="/">Back</a></p>
 <h1>Your week</h1>
-<p class="sub">Tick what you did. It's logged with today's date. For an earlier date, use Log.</p>
+<p class="sub">Tick what you did. It’s logged with today’s date. For an earlier date, use Log.</p>
 <form method="post" action="/checkin" class="checkin">
   <input type="hidden" name="request_key" value="{{ request_key }}">
   <div class="stagger">
   {% for r in rows %}
-  {% if r.done %}
-  <div class="check done"><span class="box on" aria-hidden="true">{{ crate::views::icons::DONE|safe }}</span><span><b>{{ r.label }}</b><span class="meta">Already logged for {{ month_name }}</span></span></div>
-  {% else %}
   <label class="check">
     <input type="checkbox" name="pick" value="{{ r.type_id }}" data-detail="d-{{ r.type_id }}">
     <span class="box" aria-hidden="true">{{ crate::views::icons::DONE|safe }}</span>
-    <span class="what"><b>{{ r.label }}</b>{% if r.waits %}<span class="meta">Shared with your CGL before it counts</span>{% endif %}{% if r.field_kind == "month" %}<span class="meta">For {{ month_name }}</span>{% endif %}</span>
+    <span class="what"><b>{{ r.label }}</b>{% if r.waits %}<span class="meta">Shared with your CGL before it counts</span>{% endif %}</span>
   </label>
-  {% if r.field_kind == "month" %}<input type="hidden" name="value_{{ r.type_id }}" value="{{ this_month }}">{% endif %}
   {% if r.field_kind == "pick" %}<div class="detail-field" id="d-{{ r.type_id }}"><select name="value_{{ r.type_id }}" aria-label="{{ r.label }}: which">{% for o in r.options %}<option>{{ o }}</option>{% endfor %}</select></div>{% endif %}
   {% if r.field_kind == "text" %}<div class="detail-field" id="d-{{ r.type_id }}"><input name="value_{{ r.type_id }}" maxlength="120" placeholder="{{ r.placeholder }}" aria-label="{{ r.label }}: detail"></div>{% endif %}
-  {% endif %}
   {% endfor %}
   </div>
-  <button class="btn wide" style="margin-top:16px">Log my week</button>
+  <button class="btn wide form-submit">Log my week</button>
 </form>
 <script>
   // Show a detail field only once its box is ticked, and require it then.

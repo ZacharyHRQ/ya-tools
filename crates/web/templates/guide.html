@@ -3,37 +3,48 @@
 <article class="guide">
 <h1>Welcome to your journey</h1>
 <p class="sub">A tool for the journey, not a scoreboard.</p>
-<p>This tracker is here to help you grow in your walk with God, one small step at a time, alongside your Cell Group Leader and your CG. Everyone's journey is their own, so nobody is compared with anyone else.</p>
+<p>This tracker is here to help you grow in your walk with God, one small step at a time, alongside your Cell Group Leader and your CG. Everyone’s journey is their own, so nobody is compared with anyone else.</p>
 <p class="verse">“As iron sharpens iron, so one person sharpens another.”</p>
 <p class="verse-ref">Proverbs 27:17</p>
 
 <h2>How to use it</h2>
 <ol>
-  <li><strong>Log</strong> what you've done: a PnP you attended, a verse you memorised, a month you gave. It takes three taps.</li>
-  <li>A few milestones, like memory verses, are <strong>shared with your CGL</strong> before they count. Usually you'll do this together at CG.</li>
-  <li>Each area shows <strong>where you are</strong> and your <strong>next step</strong>. Your stage in each area comes from what you've logged.</li>
-  <li>Add a <strong>reflection</strong> when you log, if you'd like. Only you can see it, unless you choose to share it with your CG.</li>
+  <li><strong>Log</strong> what you’ve done: a PnP you attended, a verse you memorised, or your giving. It takes three taps.</li>
+  <li>A few milestones, like memory verses, are <strong>shared with your CGL</strong> before they count. Usually you’ll do this together at CG.</li>
+  <li>Each category shows <strong>where you are</strong> and your <strong>next step</strong>. Your stage in each category comes from what you’ve logged.</li>
+  <li>Add a <strong>reflection</strong> when you log, if you’d like. Shared with your CG by default, or you can keep it private (only you).</li>
   <li>Logged something by mistake? Open <strong>My log</strong> and delete it.</li>
 </ol>
 
 <h2>The four stages</h2>
 <ol>
-  <li><strong>Starting out</strong></li>
-  <li><strong>Growing in devotion</strong></li>
-  <li><strong>Expanding your reach</strong></li>
-  <li><strong>Becoming a multiplying disciple</strong></li>
+  <li><strong>Getting Started</strong><br><span class="muted">Build foundations of faith and take your first steps in following Jesus within the church community.</span></li>
+  <li><strong>Growing in Devotion and Service</strong><br><span class="muted">Deepen your relationship with God, by growing in spiritual habits, and using your gifts to serve others.</span></li>
+  <li><strong>Expanding Your Reach</strong><br><span class="muted">Step out to share your faith, meet needs, and bless people beyond your immediate community.</span></li>
+  <li><strong>Becoming a Multiplying Disciple</strong><br><span class="muted">Help others follow Jesus and equip them to disciple others too.</span></li>
 </ol>
-<p class="muted">Stages are points on a road, not ranks. Some areas are still being finalised and are marked as such.</p>
+<p class="muted">Stages are points on a road, not ranks. Some categories are still being finalised and are marked as such.</p>
+
+<h2 id="rubrics">Category rubrics</h2>
+<p class="muted">Tap any category to see what each stage requires.</p>
+{% for r in rubrics %}
+<details class="area">
+  <summary><span>{{ r.name }}{% if !r.verse_ref.is_empty() %} <span class="meta">· {{ r.verse_ref }}</span>{% endif %}</span><span class="ic" aria-hidden="true">{{ crate::views::icons::CHEVRON|safe }}</span></summary>
+  {% if !r.stages.is_empty() %}<ol class="rubric-list">{% for (n, text) in r.stages %}<li><strong>Stage {{ n }}:</strong> {{ text }}</li>{% endfor %}</ol>{% endif %}
+  {% if let Some(s) = r.summary %}<p class="rubric-list">{{ s }}</p>{% endif %}
+  {% if let Some(n) = r.note %}<div class="detail rubric-note">{{ n }}</div>{% endif %}
+</details>
+{% endfor %}
 
 <h2>Keep it on your home screen</h2>
 <div class="install">
-  <p style="margin:0 0 6px"><b>iPhone:</b> in Safari, tap Share, then <i>Add to Home Screen</i>.</p>
-  <p style="margin:0"><b>Android:</b> in Chrome, tap the menu, then <i>Install app</i>. Press and hold the icon for shortcuts like <i>Weekly check-in</i>.</p>
+  <p><b>iPhone:</b> in Safari, tap Share, then <i>Add to Home Screen</i>.</p>
+  <p><b>Android:</b> in Chrome, tap the menu, then <i>Install app</i>. Press and hold the icon for shortcuts like <i>Weekly check-in</i>.</p>
 </div>
 <p>The easiest rhythm: once a week, open the app and tap <b>Weekly check-in</b>. It takes about 20 seconds.</p>
 
 <h2>Before you begin</h2>
-<p>Please update honestly. Milestones are markers of growth, not measures of worth. God's love for you doesn't change with your stage. Your progress is visible only to you and your Cell Group Leader, for the purpose of care and accountability.</p>
+<p>Please update honestly. Milestones are markers of growth, not measures of worth. God’s love for you doesn’t change with your stage. Your progress is visible only to you and your Cell Group Leader, for the purpose of care and accountability.</p>
 </article>
-{% if first_visit %}<p><a class="btn wide" href="/guide/start">Start my journey</a></p>{% else %}<p><a href="/">‹ Back to the app</a></p>{% endif %}
+{% if first_visit %}<p><a class="btn wide" href="/guide/start">Start my journey</a></p>{% else %}<p><a href="/">Back to the app</a></p>{% endif %}
 {% endblock %}

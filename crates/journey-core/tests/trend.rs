@@ -67,7 +67,7 @@ fn counts_entries_per_month_by_when_they_were_logged() {
         // Dated in September but logged in November: it shows up in November.
         logged(4, "b", "invite", date!(2026 - 09 - 20), datetime!(2026-11-02 10:00 UTC)),
     ];
-    let trend = cg_trend(&cat, &cg, &events, &cat.cycle, &months());
+    let trend = cg_trend(&cat, &cg, &events, &months());
     let logged: Vec<usize> = trend.iter().map(|m| m.logged).collect();
     assert_eq!(logged, [1, 2, 1]);
 }
@@ -92,7 +92,7 @@ fn growth_rises_as_the_cg_moves_up() {
             datetime!(2026-10-03 10:00 UTC),
         ),
     ];
-    let trend = cg_trend(&cat, &cg, &events, &cat.cycle, &months());
+    let trend = cg_trend(&cat, &cg, &events, &months());
     let gw = |i: usize| trend[i].areas.iter().find(|(id, _)| id == "goodworks").unwrap().1;
     assert!((gw(0) - 0.125).abs() < 1e-9, "one of two members at stage 1 of 4");
     assert!((gw(1) - 0.25).abs() < 1e-9, "both at stage 1 of 4");
@@ -115,7 +115,7 @@ fn members_count_only_from_when_they_joined() {
         date!(2026 - 09 - 05),
         datetime!(2026-09-05 10:00 UTC),
     )];
-    let trend = cg_trend(&cat, &cg, &events, &cat.cycle, &months());
+    let trend = cg_trend(&cat, &cg, &events, &months());
     let gw = |i: usize| trend[i].areas.iter().find(|(id, _)| id == "goodworks").unwrap().1;
     assert!((gw(0) - 0.25).abs() < 1e-9, "September: only 'a' was in the CG");
     assert!(
@@ -150,7 +150,7 @@ fn an_entry_counts_from_when_it_was_confirmed() {
         note: None,
         request_key: None,
     };
-    let trend = cg_trend(&cat, &cg, &[submitted, verse, verse2, confirm], &cat.cycle, &months());
+    let trend = cg_trend(&cat, &cg, &[submitted, verse, verse2, confirm], &months());
     let word = |i: usize| trend[i].areas.iter().find(|(id, _)| id == "word").unwrap().1;
     assert_eq!(word(0), 0.0, "September: the gospel was still waiting");
     assert!((word(1) - 0.25).abs() < 1e-9, "October: confirmed, so Word stage 1");

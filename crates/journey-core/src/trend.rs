@@ -1,9 +1,9 @@
-//! How the CG has moved through the cycle, month by month (design 013).
+//! How the CG has moved, month by month (design 013).
 //! CGL only, and never per person: every number is about the whole CG.
 
 use time::OffsetDateTime;
 
-use crate::catalogue::{Catalogue, Cycle};
+use crate::catalogue::Catalogue;
 use crate::events::{Event, EventKind, replay};
 use crate::group::{GroupArea, GroupMember, group_area};
 use crate::journey::YearMonth;
@@ -14,10 +14,11 @@ pub struct TrendMonth {
     pub month: YearMonth,
     /// Entries the CG logged in this month (by when they were logged).
     pub logged: usize,
-    /// The CG's growth at the month's end: the average, over staged areas, of the
-    /// share of defined stages reached, from 0 to 1. `None` if nobody had joined yet.
+    /// The CG's growth at the month's end: the average, over shared staged
+    /// categories, of the share of defined stages reached, from 0 to 1.
+    /// `None` if nobody had joined yet.
     pub growth: Option<f64>,
-    /// The same share per staged area, in catalogue order.
+    /// The same share per staged category, in catalogue order.
     pub areas: Vec<(String, f64)>,
 }
 
@@ -29,7 +30,6 @@ pub fn cg_trend(
     catalogue: &Catalogue,
     members: &[GroupMember],
     events: &[Event],
-    cycle: &Cycle,
     months: &[(YearMonth, OffsetDateTime)],
 ) -> Vec<TrendMonth> {
     let mut out = Vec::new();
@@ -46,7 +46,8 @@ pub fn cg_trend(
         let areas: Vec<(String, f64)> = catalogue
             .areas
             .iter()
-            .filter_map(|a| match group_area(catalogue, &a.id, &present, &items, cycle)? {
+            .filter(|a| !catalogue.is_member_only(a))
+            .filter_map(|a| match group_area(catalogue, &a.id, &present, &items)? {
                 GroupArea::Stages { mean, defined, .. } if defined > 0 => Some((a.id.clone(), mean / defined as f64)),
                 _ => None,
             })

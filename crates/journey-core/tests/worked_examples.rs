@@ -24,7 +24,11 @@ struct Log {
 
 impl Log {
     fn new() -> Self {
-        Log { cat: seed(), events: Vec::new(), n: 0 }
+        Log {
+            cat: seed(),
+            events: Vec::new(),
+            n: 0,
+        }
     }
 
     fn now(&mut self) -> OffsetDateTime {
@@ -33,7 +37,11 @@ impl Log {
     }
 
     fn submit(&mut self, subject: &str, actor: &str, source: Source, ty: &str, value: &str, on: Date) -> String {
-        let requires = self.cat.activity_type(ty).expect("known activity type").needs_confirming;
+        let requires = self
+            .cat
+            .activity_type(ty)
+            .expect("known activity type")
+            .needs_confirming;
         self.submit_with_flag(subject, actor, source, ty, value, on, requires)
     }
 
@@ -80,7 +88,13 @@ impl Log {
 
     fn act(&mut self, item: &str, kind: EventKind, by: &str, note: Option<&str>) {
         let recorded_at = self.now();
-        let subject = self.events.iter().find(|e| e.item_id == item).unwrap().subject_id.clone();
+        let subject = self
+            .events
+            .iter()
+            .find(|e| e.item_id == item)
+            .unwrap()
+            .subject_id
+            .clone();
         self.events.push(Event {
             id: format!("e{}", self.n),
             item_id: item.into(),
@@ -103,15 +117,21 @@ impl Log {
     }
 
     fn items_of(&self, subject: &str) -> Vec<Item> {
-        replay(&self.events).into_iter().filter(|i| i.subject_id == subject).collect()
+        replay(&self.events)
+            .into_iter()
+            .filter(|i| i.subject_id == subject)
+            .collect()
     }
 
     fn item(&self, id: &str) -> Item {
-        replay(&self.events).into_iter().find(|i| i.id == id).expect("item exists")
+        replay(&self.events)
+            .into_iter()
+            .find(|i| i.id == id)
+            .expect("item exists")
     }
 
     fn view(&self, subject: &str, area: &str) -> AreaView {
-        area_view(&self.cat, area, &self.items_of(subject), &self.cat.cycle).expect("known area")
+        area_view(&self.cat, area, &self.items_of(subject)).expect("known area")
     }
 
     fn stage(&self, subject: &str, area: &str) -> u8 {
@@ -133,15 +153,9 @@ fn seed_catalogue_parses_with_ten_areas() {
     assert!(!cat.activity_type("pnp").unwrap().needs_confirming);
     assert!(!cat.activity_type("gave").unwrap().needs_confirming);
     assert!(!cat.giving_visible_to_cgl);
-    assert_eq!(cat.cycle.start, date!(2026 - 01 - 01));
-    assert_eq!(cat.cycle.end, date!(2026 - 12 - 31));
 }
 
 const MINIMAL: &str = r#"
-[cycle]
-start = "2026-01-01"
-end = "2026-12-31"
-
 [[areas]]
 id = "prayer"
 name = "Prayer"
@@ -154,9 +168,7 @@ label = "Attended PnP"
 "#;
 
 fn staged_area(rules: [&str; 4]) -> String {
-    let mut s = String::from(
-        "\n[[areas]]\nid = \"word\"\nname = \"Word\"\ndisplay = { kind = \"stages\" }\n",
-    );
+    let mut s = String::from("\n[[areas]]\nid = \"word\"\nname = \"Word\"\ndisplay = { kind = \"stages\" }\n");
     for r in rules {
         s.push_str("\n[[areas.stages]]\nnext_step = \"x\"\n");
         if !r.is_empty() {
@@ -196,7 +208,12 @@ fn duplicate_ids_are_rejected() {
 fn defined_stage_after_undefined_stage_is_rejected() {
     let bad = format!(
         "{MINIMAL}{}",
-        staged_area([r#"{ count = { type = "pnp", n = 1 } }"#, "", r#"{ count = { type = "pnp", n = 3 } }"#, ""])
+        staged_area([
+            r#"{ count = { type = "pnp", n = 1 } }"#,
+            "",
+            r#"{ count = { type = "pnp", n = 3 } }"#,
+            ""
+        ])
     );
     assert!(Catalogue::parse(&bad).is_err());
 }
@@ -209,27 +226,18 @@ fn staged_area_needs_four_stages() {
     assert!(Catalogue::parse(&format!("{MINIMAL}{three}")).is_err());
 }
 
-#[test]
-fn months_area_needs_a_month_field() {
-    let bad = format!(
-        "{MINIMAL}\n[[areas]]\nid = \"giving\"\nname = \"Giving\"\ndisplay = {{ kind = \"months\", activity_type = \"pnp\" }}\n"
-    );
-    assert!(Catalogue::parse(&bad).is_err());
-}
-
-#[test]
-fn bad_cycle_date_is_rejected() {
-    let bad = MINIMAL.replace("2026-12-31", "31/12/2026");
-    assert!(Catalogue::parse(&bad).is_err());
-}
-
 // ------------------------------------------------------------------ stages
 
 #[test]
 fn nothing_logged_is_stage_zero_with_a_first_step() {
     let log = Log::new();
     match log.view(DANIEL, "word") {
-        AreaView::Stages { stage, next_step, being_defined, .. } => {
+        AreaView::Stages {
+            stage,
+            next_step,
+            being_defined,
+            ..
+        } => {
             assert_eq!(stage, 0);
             assert_eq!(next_step.as_deref(), Some("Read 1 gospel and memorise 2 verses"));
             assert!(!being_defined);
@@ -241,10 +249,8 @@ fn nothing_logged_is_stage_zero_with_a_first_step() {
 #[test]
 fn word_stage_one_then_two() {
     let mut log = Log::new();
-    for (g, d) in [("Mark", date!(2026 - 03 - 02))] {
-        let id = log.member(DANIEL, "gospel", g, d);
-        log.confirm(&id);
-    }
+    let id = log.member(DANIEL, "gospel", "Mark", date!(2026 - 03 - 02));
+    log.confirm(&id);
     for v in ["John 3:16", "Psalm 23:1"] {
         let id = log.member(DANIEL, "verse", v, date!(2026 - 04 - 01));
         log.confirm(&id);
@@ -278,7 +284,11 @@ fn same_verse_twice_counts_once() {
         let id = log.member(DANIEL, "verse", v, date!(2026 - 03 - 03));
         log.confirm(&id);
     }
-    assert_eq!(log.stage(DANIEL, "word"), 0, "one distinct verse is not enough for stage 1");
+    assert_eq!(
+        log.stage(DANIEL, "word"),
+        0,
+        "one distinct verse is not enough for stage 1"
+    );
 }
 
 #[test]
@@ -322,7 +332,12 @@ fn items_without_confirmation_count_immediately() {
 fn lets_chat_stays_pending_with_note_and_can_be_confirmed_later() {
     let mut log = Log::new();
     let id = log.member(DANIEL, "verse", "Romans 12:1", date!(2026 - 09 - 28));
-    log.act(&id, EventKind::ChatRequested, GRACE, Some("Let's chat about this one at CG."));
+    log.act(
+        &id,
+        EventKind::ChatRequested,
+        GRACE,
+        Some("Let's chat about this one at CG."),
+    );
     let it = log.item(&id);
     assert_eq!(it.state, ItemState::LetsChat);
     let note = it.chat_note.expect("note kept");
@@ -337,8 +352,24 @@ fn flag_stored_at_log_time_is_what_counts() {
     // The verse type later changes from "no confirming" to "needs confirming".
     // Items keep the flag they were logged with, so history isn't rewritten.
     let mut log = Log::new();
-    let before = log.submit_with_flag(DANIEL, DANIEL, Source::Member, "verse", "John 3:16", date!(2026 - 02 - 01), false);
-    let after = log.submit_with_flag(DANIEL, DANIEL, Source::Member, "verse", "Psalm 23:1", date!(2026 - 03 - 01), true);
+    let before = log.submit_with_flag(
+        DANIEL,
+        DANIEL,
+        Source::Member,
+        "verse",
+        "John 3:16",
+        date!(2026 - 02 - 01),
+        false,
+    );
+    let after = log.submit_with_flag(
+        DANIEL,
+        DANIEL,
+        Source::Member,
+        "verse",
+        "Psalm 23:1",
+        date!(2026 - 03 - 01),
+        true,
+    );
     assert_eq!(log.item(&before).state, ItemState::Counts);
     assert_eq!(log.item(&after).state, ItemState::Pending);
 }
@@ -357,7 +388,7 @@ fn voided_entry_stops_counting_and_stays_in_history() {
     assert_eq!(why.by, DANIEL);
     assert_eq!(why.text, "Logged twice by mistake");
     assert_eq!(log.item(&a).state, ItemState::Counts);
-    assert_eq!(log.view(DANIEL, "prayer"), AreaView::Count { label: "PnP attended this cycle".into(), n: 1 });
+    assert_eq!(log.stage(DANIEL, "prayer"), 1);
 }
 
 #[test]
@@ -373,9 +404,17 @@ fn good_works_one_of() {
     let mut log = Log::new();
     log.member(DANIEL, "bc_project", "", date!(2026 - 05 - 01));
     log.member(DANIEL, "gw_event", "", date!(2026 - 05 - 02));
-    assert_eq!(log.stage(DANIEL, "goodworks"), 1, "stage 2 needs 2 events, so the BC project can't jump ahead");
+    assert_eq!(
+        log.stage(DANIEL, "goodworks"),
+        1,
+        "stage 2 needs 2 events, so the BC project can't jump ahead"
+    );
     log.member(DANIEL, "gw_event", "", date!(2026 - 06 - 02));
-    assert_eq!(log.stage(DANIEL, "goodworks"), 4, "2 events + 1 BC project meets stages 1–4");
+    assert_eq!(
+        log.stage(DANIEL, "goodworks"),
+        4,
+        "2 events + 1 BC project meets stages 1–4"
+    );
 
     let mut log = Log::new();
     for d in [date!(2026 - 03 - 14), date!(2026 - 06 - 13), date!(2026 - 09 - 19)] {
@@ -411,17 +450,47 @@ fn mentoring_needs_begin_one_first() {
 
 #[test]
 fn equipping_stops_where_stages_are_still_being_defined() {
+    let cat = Catalogue::parse(&format!(
+        "{MINIMAL}\n{}",
+        staged_area([
+            r#"{ count = { type = "pnp", n = 1 } }"#,
+            r#"{ count = { type = "pnp", n = 3 } }"#,
+            "",
+            "",
+        ])
+    ))
+    .unwrap();
     let mut log = Log::new();
-    for day in 1..=12 {
-        log.member(DANIEL, "lesson", "Foundations", Date::from_calendar_date(2026, time::Month::March, day).unwrap());
+    for day in 1..=5 {
+        log.member(
+            DANIEL,
+            "pnp",
+            "",
+            Date::from_calendar_date(2026, time::Month::March, day).unwrap(),
+        );
     }
-    match log.view(DANIEL, "equipping") {
-        AreaView::Stages { stage, being_defined, .. } => {
+    match area_view(&cat, "word", &log.items_of(DANIEL)) {
+        Some(AreaView::Stages {
+            stage, being_defined, ..
+        }) => {
             assert_eq!(stage, 2);
             assert!(being_defined, "the next stage has no rule yet");
         }
         other => panic!("unexpected {other:?}"),
     }
+
+    // Seed Equipping now defines all 4 stages.
+    let mut seed_log = Log::new();
+    for day in 1..=10 {
+        seed_log.member(
+            DANIEL,
+            "lesson",
+            "Foundations",
+            Date::from_calendar_date(2026, time::Month::March, day).unwrap(),
+        );
+    }
+    seed_log.member(DANIEL, "equipping_module", "Foundations", date!(2026 - 03 - 15));
+    assert_eq!(seed_log.stage(DANIEL, "equipping"), 4);
 }
 
 #[test]
@@ -434,56 +503,52 @@ fn serving_uses_values() {
 }
 
 #[test]
-fn activities_outside_the_cycle_do_not_count() {
-    let mut log = Log::new();
-    log.member(DANIEL, "pnp", "", date!(2025 - 12 - 20));
-    log.member(DANIEL, "pnp", "", date!(2026 - 01 - 09));
-    assert_eq!(log.view(DANIEL, "prayer"), AreaView::Count { label: "PnP attended this cycle".into(), n: 1 });
-}
-
-#[test]
 fn membership_is_yes_or_no() {
     let mut log = Log::new();
     assert_eq!(
         log.view(DANIEL, "membership"),
-        AreaView::YesNo { yes: false, label: "Not yet baptised".into() }
+        AreaView::YesNo {
+            yes: false,
+            label: "Not yet baptised".into()
+        }
     );
     log.member(DANIEL, "baptised", "", date!(2026 - 04 - 05));
     assert_eq!(
         log.view(DANIEL, "membership"),
-        AreaView::YesNo { yes: true, label: "Baptised".into() }
+        AreaView::YesNo {
+            yes: true,
+            label: "Baptised".into()
+        }
     );
 }
 
 // ------------------------------------------------------------------ giving
 
 #[test]
-fn giving_shows_months_given_and_no_stage() {
+fn giving_uses_income_bands_and_stages() {
     let mut log = Log::new();
-    log.member(DANIEL, "gave", "2026-01", date!(2026 - 01 - 15));
-    log.member(DANIEL, "gave", "2026-03", date!(2026 - 03 - 15));
-    log.member(DANIEL, "gave", "2026-10", date!(2026 - 10 - 01));
-    log.member(DANIEL, "gave", "2026-10", date!(2026 - 10 - 20)); // same month again
-    log.member(DANIEL, "gave", "2025-12", date!(2026 - 01 - 02)); // before the cycle
-    let wrong = log.member(DANIEL, "gave", "2026-05", date!(2026 - 05 - 01));
+    log.member(DANIEL, "gave", "<5% of income", date!(2026 - 01 - 15));
+    assert_eq!(log.stage(DANIEL, "giving"), 1);
+
+    let wrong = log.member(DANIEL, "gave", "≥10% of income", date!(2026 - 02 - 01));
     log.act(&wrong, EventKind::Voided, DANIEL, Some("Logged by mistake"));
+    assert_eq!(log.stage(DANIEL, "giving"), 1, "voided entry does not raise stage");
 
-    let months: Vec<String> = match log.view(DANIEL, "giving") {
-        AreaView::Months { months } => months.iter().map(ToString::to_string).collect(),
-        other => panic!("giving must not have stages: {other:?}"),
-    };
-    assert_eq!(months, ["2026-01", "2026-03", "2026-10"]);
+    log.member(DANIEL, "gave", "<5% of income", date!(2026 - 03 - 15));
+    log.member(DANIEL, "gave", "<5% of income", date!(2026 - 04 - 15));
+    assert_eq!(log.stage(DANIEL, "giving"), 2);
 
-    let direct = giving_months(&log.items_of(DANIEL), "gave", &log.cat.cycle);
-    assert_eq!(direct.len(), 3);
-    assert_eq!(YearMonth::parse("2026-10"), Some(YearMonth { year: 2026, month: 10 }));
-    assert_eq!(YearMonth::parse("October"), None);
+    log.member(DANIEL, "gave", "5–9% of income", date!(2026 - 05 - 01));
+    assert_eq!(log.stage(DANIEL, "giving"), 3);
+
+    log.member(DANIEL, "gave", "≥10% of income", date!(2026 - 06 - 01));
+    assert_eq!(log.stage(DANIEL, "giving"), 4);
 }
 
 #[test]
 fn giving_never_waits_for_confirmation() {
     let mut log = Log::new();
-    let id = log.member(DANIEL, "gave", "2026-10", date!(2026 - 10 - 01));
+    let id = log.member(DANIEL, "gave", "5–9% of income", date!(2026 - 10 - 01));
     assert_eq!(log.item(&id).state, ItemState::Counts);
 }
 
@@ -520,7 +585,10 @@ fn state_machine_allows_only_the_designed_moves() {
     let kinds = [K::Submitted, K::Confirmed, K::ChatRequested, K::Withdrawn, K::Voided];
     for s in states {
         for k in kinds {
-            let expected = allowed.iter().find(|(a, b, _)| *a == s && *b == k).map(|(_, _, to)| *to);
+            let expected = allowed
+                .iter()
+                .find(|(a, b, _)| *a == s && *b == k)
+                .map(|(_, _, to)| *to);
             assert_eq!(next_state(s, k).ok(), expected, "{s:?} + {k:?}");
         }
     }
@@ -538,20 +606,48 @@ fn replay_ignores_moves_that_are_not_allowed() {
 // ------------------------------------------------------------------ access
 
 fn member(id: &str) -> (Actor, Scope) {
-    (Actor { person_id: id.into(), role: Role::Member }, Scope { leads: vec![] })
+    (
+        Actor {
+            person_id: id.into(),
+            role: Role::Member,
+        },
+        Scope { leads: vec![] },
+    )
 }
 
 fn grace() -> (Actor, Scope) {
-    (Actor { person_id: GRACE.into(), role: Role::Cgl }, Scope { leads: vec![DANIEL.into(), PRIYA.into()] })
+    (
+        Actor {
+            person_id: GRACE.into(),
+            role: Role::Cgl,
+        },
+        Scope {
+            leads: vec![DANIEL.into(), PRIYA.into()],
+        },
+    )
 }
 
 fn other_cgl() -> (Actor, Scope) {
-    (Actor { person_id: OTHER_CGL.into(), role: Role::Cgl }, Scope { leads: vec!["someone-else".into()] })
+    (
+        Actor {
+            person_id: OTHER_CGL.into(),
+            role: Role::Cgl,
+        },
+        Scope {
+            leads: vec!["someone-else".into()],
+        },
+    )
 }
 
 fn former_cgl() -> (Actor, Scope) {
     // Grace after stepping down: still a CGL elsewhere, no longer leads Daniel.
-    (Actor { person_id: GRACE.into(), role: Role::Cgl }, Scope { leads: vec![] })
+    (
+        Actor {
+            person_id: GRACE.into(),
+            role: Role::Cgl,
+        },
+        Scope { leads: vec![] },
+    )
 }
 
 #[test]
@@ -565,7 +661,8 @@ fn access_matrix() {
     let counted = log.item(&counted);
     let by_cgl = log.item(&by_cgl);
 
-    let can_ = |who: &(Actor, Scope), action: Action, item: Option<&Item>| can(&who.0, &who.1, action, DANIEL, item, &cat);
+    let can_ =
+        |who: &(Actor, Scope), action: Action, item: Option<&Item>| can(&who.0, &who.1, action, DANIEL, item, &cat);
     let daniel = member(DANIEL);
     let priya = member(PRIYA);
     let grace = grace();
@@ -575,10 +672,19 @@ fn access_matrix() {
     assert!(can_(&daniel, Action::ViewGiving, None));
     assert!(can_(&daniel, Action::Log, None));
     assert!(can_(&daniel, Action::Withdraw, Some(&pending)));
-    assert!(!can_(&daniel, Action::Withdraw, Some(&counted)), "only pending items can be withdrawn");
+    assert!(
+        !can_(&daniel, Action::Withdraw, Some(&counted)),
+        "only pending items can be withdrawn"
+    );
     assert!(can_(&daniel, Action::Void, Some(&counted)));
-    assert!(!can_(&daniel, Action::Void, Some(&pending)), "pending items are withdrawn, not voided");
-    assert!(!can_(&daniel, Action::Void, Some(&by_cgl)), "members void only entries they entered");
+    assert!(
+        !can_(&daniel, Action::Void, Some(&pending)),
+        "pending items are withdrawn, not voided"
+    );
+    assert!(
+        !can_(&daniel, Action::Void, Some(&by_cgl)),
+        "members void only entries they entered"
+    );
     assert!(!can_(&daniel, Action::Confirm, Some(&pending)));
     assert!(!can_(&daniel, Action::Chat, Some(&pending)));
 
@@ -591,7 +697,10 @@ fn access_matrix() {
     assert!(!can_(&grace, Action::Confirm, Some(&counted)), "already counts");
     assert!(can_(&grace, Action::Void, Some(&counted)));
     assert!(can_(&grace, Action::Void, Some(&by_cgl)));
-    assert!(!can_(&grace, Action::Withdraw, Some(&pending)), "only the member withdraws");
+    assert!(
+        !can_(&grace, Action::Withdraw, Some(&pending)),
+        "only the member withdraws"
+    );
 
     // Everyone else is refused everything.
     for who in [&priya, &other_cgl(), &former_cgl()] {
@@ -610,7 +719,14 @@ fn cgl_cannot_confirm_their_own_items() {
     let mut log = Log::new();
     let cat = seed();
     // Grace logged as a member would (e.g. via import of her own journey): still never self-confirmed.
-    let id = log.submit(GRACE, GRACE, Source::Member, "verse", "John 3:16", date!(2026 - 02 - 01));
+    let id = log.submit(
+        GRACE,
+        GRACE,
+        Source::Member,
+        "verse",
+        "John 3:16",
+        date!(2026 - 02 - 01),
+    );
     let it = log.item(&id);
     let (actor, scope) = grace();
     assert!(!can(&actor, &scope, Action::Confirm, GRACE, Some(&it), &cat));

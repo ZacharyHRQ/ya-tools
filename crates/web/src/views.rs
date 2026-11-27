@@ -1,7 +1,7 @@
 //! Page models for the askama templates. Everything here is display-ready text.
 
 use askama::Template;
-use journey_core::{AreaView, Catalogue, Item, ItemState};
+use journey_core::{AreaView, Catalogue, Item, ItemState, MemberInsights};
 use time::Date;
 
 /// Shared page chrome: dev picker bar, tabs, flash message, viewer.
@@ -36,18 +36,7 @@ pub mod icons {
     pub const DONE: &str = include_str!("../templates/icons/circle-check.svg");
     pub const GUIDE: &str = include_str!("../templates/icons/book-open.svg");
     pub const LOCK: &str = include_str!("../templates/icons/lock.svg");
-}
-
-/// One row of the overview grid at the top of a journey.
-pub struct OverviewRow {
-    pub href: String,
-    pub name: String,
-    /// Stage dots; empty for areas shown as text instead.
-    pub dots: Vec<bool>,
-    /// For areas without stages, e.g. "5 PnP", "3 months", "Baptised".
-    pub text: Option<String>,
-    /// Stages reached, for screen readers.
-    pub reached: usize,
+    pub const QUIZ: &str = include_str!("../templates/icons/quiz.svg");
 }
 
 pub struct Card {
@@ -58,12 +47,24 @@ pub struct Card {
     pub note: Option<String>,
     /// Stage dots (filled = reached); empty for areas without stages.
     pub dots: Vec<bool>,
+    /// Stages reached, for screen readers and summary rows.
+    pub reached: usize,
+    /// Short summary for non-staged categories, e.g. "5 PnP", "3 months", "Baptised".
+    pub summary_text: Option<String>,
     pub headline: String,
-    pub detail: Option<String>,
+    /// Progress breakdown items for staged categories (e.g. "0 gospels", "2 verses").
+    pub progress_parts: Vec<String>,
     pub next_step: Option<String>,
     pub waiting: Option<String>,
-    /// Giving: (month label, given) for each month of the cycle so far.
-    pub months: Vec<(String, bool)>,
+    /// Direct logging actions shown inside the expanded summary item.
+    pub log_actions: Vec<(String, String)>,
+}
+
+pub struct OverallSummary {
+    pub badge: String,
+    pub headline: String,
+    pub progress: String,
+    pub started: bool,
 }
 
 #[derive(Template)]
@@ -80,17 +81,121 @@ pub struct JourneyPage {
     /// Design 007: the four stages, with the subject's overall stage marked.
     /// Empty when there are no staged areas.
     pub road: Vec<RoadStep>,
-    /// "You're here" or "Daniel is here".
+    /// "You’re here" or "Daniel is here".
     pub here_label: String,
-    /// The overall stage is 0: show "first step ahead" above the road.
-    pub first_step_ahead: bool,
+    /// Clear at-a-glance status for the overall stage card.
+    pub overall_summary: Option<OverallSummary>,
     pub overall_note: String,
     /// Design 007: the CG's shared focus, on a member's own page only.
     pub focus: Option<Vec<String>>,
+    /// Design 009: per-member category radar and personal insights.
+    pub radar: Option<RadarChart>,
     /// Design 012: the viewer's own current goals (named for the shared goal_list.html).
     pub current: Vec<GoalRow>,
-    pub overview: Vec<OverviewRow>,
     pub cards: Vec<Card>,
+}
+
+pub struct RadarChart {
+    pub width: u32,
+    pub height: u32,
+    pub cx: i32,
+    pub cy: i32,
+    pub rings: Vec<String>,
+    pub spokes: Vec<(i32, i32)>,
+    pub polygon: String,
+    pub dots: Vec<(i32, i32, String)>,
+    pub labels: Vec<(i32, i32, &'static str, String)>,
+    pub strengths: Option<String>,
+    pub areas_to_grow: Option<String>,
+    pub aria_label: String,
+}
+
+fn short_radar_label(name: &str) -> &str {
+    match name {
+        "Growing in Word" => "Word",
+        other => other,
+    }
+}
+
+/// Design 009: spider/radar chart across one member's categories, with strengths and areas to grow.
+pub fn radar_chart(insights: &MemberInsights) -> Option<RadarChart> {
+    let n = insights.scores.len();
+    if n < 3 {
+        return None;
+    }
+    let width = 340;
+    let height = 256;
+    let cx = 170;
+    let cy = 128;
+    let max_r = 74.0_f64;
+    let label_r = 90.0_f64;
+
+    let point = |i: usize, r: f64| -> (i32, i32, f64, f64) {
+        let angle = -std::f64::consts::FRAC_PI_2 + std::f64::consts::TAU * (i as f64) / (n as f64);
+        let (sin, cos) = angle.sin_cos();
+        let x = (cx as f64 + cos * r).round() as i32;
+        let y = (cy as f64 + sin * r).round() as i32;
+        (x, y, cos, sin)
+    };
+
+    let rings = [0.25, 0.5, 0.75, 1.0]
+        .into_iter()
+        .map(|frac| {
+            (0..n)
+                .map(|i| {
+                    let (x, y, _, _) = point(i, max_r * frac);
+                    format!("{x},{y}")
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect();
+
+    let spokes = (0..n)
+        .map(|i| {
+            let (x, y, _, _) = point(i, max_r);
+            (x, y)
+        })
+        .collect();
+
+    let mut poly_pts = Vec::with_capacity(n);
+    let mut dots = Vec::with_capacity(n);
+    let mut labels = Vec::with_capacity(n);
+    let mut summary = Vec::with_capacity(n);
+
+    for (i, score) in insights.scores.iter().enumerate() {
+        let r = 6.0 + score.pct.clamp(0.0, 1.0) * (max_r - 6.0);
+        let (dx, dy, _, _) = point(i, r);
+        poly_pts.push(format!("{dx},{dy}"));
+        let pct = (score.pct.clamp(0.0, 1.0) * 100.0).round() as u32;
+        dots.push((dx, dy, format!("{} · {pct}%", score.name)));
+        summary.push(format!("{} {pct}%", score.name));
+
+        let (lx, ly_raw, cos, _) = point(i, label_r);
+        let anchor = if cos > 0.25 {
+            "start"
+        } else if cos < -0.25 {
+            "end"
+        } else {
+            "middle"
+        };
+        labels.push((lx, ly_raw + 4, anchor, short_radar_label(&score.name).to_string()));
+    }
+
+    Some(RadarChart {
+        width,
+        height,
+        cx,
+        cy,
+        rings,
+        spokes,
+        polygon: poly_pts.join(" "),
+        dots,
+        labels,
+        strengths: (!insights.strengths.is_empty()).then(|| insights.strengths.join(", ")),
+        areas_to_grow: (!insights.areas_to_grow.is_empty()).then(|| insights.areas_to_grow.join(", ")),
+        aria_label: format!("Category progress snapshot: {}", summary.join(", ")),
+    })
 }
 
 pub struct QueueRow {
@@ -111,7 +216,7 @@ pub struct QueueGroup {
 pub struct MemberRow {
     pub href: String,
     pub name: String,
-    /// Design 007, e.g. "Overall: Stage 1 · Starting out".
+    /// Design 007, e.g. "Overall: Stage 1 · Getting Started".
     pub overall: String,
     pub last_updated: String,
 }
@@ -143,17 +248,24 @@ pub struct GroupCard {
     /// e.g. "CG average: stage 1.4", "4 of 6 · Baptised".
     pub headline: String,
     pub strip: Option<Strip>,
-    /// (label, first names), e.g. ("Stage 2 · Growing in devotion", "Daniel, Priya").
+    /// (label, first names), e.g. ("Stage 2 · Growing in Devotion and Service", "Daniel, Priya").
     pub rows: Vec<(String, String)>,
     pub note: Option<String>,
 }
 
-/// A dot strip: one unnamed dot per member at their stage, the CG average as a dashed line.
+pub struct StripDot {
+    pub x: u32,
+    pub y: u32,
+    pub name: String,
+    pub stage_label: String,
+}
+
+/// A dot strip: one dot per member at their stage (with hover/tap name), the CG average as a dashed line.
 pub struct Strip {
     pub width: u32,
     pub height: u32,
     pub axis_y: u32,
-    pub dots: Vec<(u32, u32)>,
+    pub dots: Vec<StripDot>,
     pub mean_x: u32,
     pub ticks: Vec<(u32, &'static str)>,
     pub label: String,
@@ -164,18 +276,29 @@ const STRIP_PAD: u32 = 20;
 const STRIP_STEP: u32 = 65; // (300 − 2 × 20) / 4
 const DOT_GAP: u32 = 14;
 
-/// Lays out `counts[s]` dots above stage `s` (0–4), stacked bottom-up.
-pub fn strip(counts: &[usize], mean: f64) -> Strip {
-    let tallest = counts.iter().copied().max().unwrap_or(0).max(1) as u32;
+/// Lays out `by_stage[s]` dots above stage `s` (0–4), stacked bottom-up.
+pub fn strip(by_stage: &[Vec<String>], mean: f64) -> Strip {
+    let tallest = by_stage.iter().map(Vec::len).max().unwrap_or(0).max(1) as u32;
     let axis_y = 10 + tallest * DOT_GAP;
     let x = |s: f64| STRIP_PAD + (s * STRIP_STEP as f64).round() as u32;
-    let dots = counts
+    let dots = by_stage
         .iter()
         .enumerate()
-        .flat_map(|(s, &n)| (0..n as u32).map(move |k| (s, k)))
-        .map(|(s, k)| (x(s as f64), axis_y - 7 - k * DOT_GAP))
+        .flat_map(|(s, names)| {
+            let stage_label = if s == 0 {
+                "First step ahead".to_string()
+            } else {
+                format!("Stage {s} · {}", STAGE_NAMES[s - 1])
+            };
+            names.iter().enumerate().map(move |(k, name)| StripDot {
+                x: x(s as f64),
+                y: axis_y - 7 - k as u32 * DOT_GAP,
+                name: name.clone(),
+                stage_label: stage_label.clone(),
+            })
+        })
         .collect();
-    let total: usize = counts.iter().sum();
+    let total: usize = by_stage.iter().map(Vec::len).sum();
     Strip {
         width: STRIP_W,
         height: axis_y + 18,
@@ -227,12 +350,21 @@ pub struct MyLogPage {
     pub rows: Vec<MyLogRow>,
 }
 
+pub struct RubricCategory {
+    pub name: String,
+    pub verse_ref: String,
+    pub stages: Vec<(u8, String)>,
+    pub summary: Option<String>,
+    pub note: Option<String>,
+}
+
 #[derive(Template)]
 #[template(path = "guide.html")]
 pub struct GuidePage {
     pub chrome: Chrome,
     /// First visit: show "Start my journey" instead of the normal page.
     pub first_visit: bool,
+    pub rubrics: Vec<RubricCategory>,
 }
 
 #[derive(Template)]
@@ -270,18 +402,17 @@ pub struct LogFormPage {
     pub heading: String,
     pub for_id: String,
     pub type_id: String,
-    /// "pick", "text", "month" or "none".
+    /// "pick", "text" or "none".
     pub field_kind: &'static str,
     pub field_name: String,
     pub options: Vec<String>,
     pub placeholder: String,
-    pub this_month: String,
     pub today: String,
     pub min_date: String,
     pub hint: String,
     pub request_key: String,
     pub back_href: String,
-    /// Members logging for themselves can add a private reflection.
+    /// Members logging for themselves can add a reflection.
     pub show_reflection: bool,
 }
 
@@ -289,7 +420,6 @@ pub struct LogFormPage {
 pub struct QuickLog {
     pub type_id: String,
     pub label: String,
-    /// The month for Giving; empty for activities with no detail.
     pub value: String,
     pub request_key: String,
 }
@@ -297,14 +427,12 @@ pub struct QuickLog {
 pub struct CheckinRow {
     pub type_id: String,
     pub label: String,
-    /// "pick", "text", "month" or "none".
+    /// "pick", "text" or "none".
     pub field_kind: &'static str,
     pub options: Vec<String>,
     pub placeholder: String,
     /// Shared with the CGL before it counts.
     pub waits: bool,
-    /// Giving already logged this month.
-    pub done: bool,
 }
 
 #[derive(Template)]
@@ -312,9 +440,22 @@ pub struct CheckinRow {
 pub struct CheckinPage {
     pub chrome: Chrome,
     pub rows: Vec<CheckinRow>,
-    pub this_month: String,
-    pub month_name: String,
     pub request_key: String,
+}
+
+pub struct QuizVerseRow {
+    pub reference: String,
+    pub category: String,
+    pub text: String,
+    pub blank: String,
+}
+
+#[derive(Template)]
+#[template(path = "quiz.html")]
+pub struct QuizPage {
+    pub chrome: Chrome,
+    pub verses: Vec<QuizVerseRow>,
+    pub my_verses: Vec<String>,
 }
 
 #[derive(Template)]
@@ -337,11 +478,6 @@ pub struct MessagePage {
 const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
-
-/// "November 2026".
-pub fn fmt_month(d: Date) -> String {
-    format!("{} {}", d.month(), d.year())
-}
 
 pub fn fmt_date(d: Date) -> String {
     format!("{} {} {}", d.day(), MONTHS[d.month() as usize - 1], d.year())
@@ -386,17 +522,18 @@ pub struct CardHead {
     pub verse: Option<String>,
     pub note: Option<String>,
     pub waiting: Option<String>,
+    pub log_actions: Vec<(String, String)>,
 }
 
 pub const STAGE_NAMES: [&str; 4] = [
-    "Starting out",
-    "Growing in devotion",
-    "Expanding your reach",
-    "Becoming a multiplying disciple",
+    "Getting Started",
+    "Growing in Devotion and Service",
+    "Expanding Your Reach",
+    "Becoming a Multiplying Disciple",
 ];
 
-/// A home-screen card for one area. `months_in_cycle` lists the cycle's months so far (for Giving).
-pub fn card(head: CardHead, view: AreaView, months_in_cycle: &[(i32, u8)]) -> Card {
+/// A home-screen card for one category.
+pub fn card(head: CardHead, view: AreaView) -> Card {
     let mut card = Card {
         href: head.href,
         name: head.name,
@@ -407,11 +544,13 @@ pub fn card(head: CardHead, view: AreaView, months_in_cycle: &[(i32, u8)]) -> Ca
         }),
         note: head.note,
         dots: Vec::new(),
+        reached: 0,
+        summary_text: None,
         headline: String::new(),
-        detail: None,
+        progress_parts: Vec::new(),
         next_step: None,
         waiting: head.waiting,
-        months: Vec::new(),
+        log_actions: head.log_actions,
     };
     match view {
         AreaView::Stages {
@@ -425,32 +564,30 @@ pub fn card(head: CardHead, view: AreaView, months_in_cycle: &[(i32, u8)]) -> Ca
                 0 => "Your first step is ahead".to_string(),
                 s => format!("Stage {s} · {}", STAGE_NAMES[s as usize - 1]),
             };
-            card.detail = (!progress.is_empty()).then_some(progress);
+            card.progress_parts = if progress.is_empty() {
+                Vec::new()
+            } else {
+                progress.split(" · ").map(str::to_string).collect()
+            };
             card.next_step = Some(match next_step {
                 Some(_) if being_defined => "The next stage is still being defined.".to_string(),
                 Some(s) => format!("Next step: {s}"),
-                None => "You've walked every stage in this area.".to_string(),
+                None => "You’ve walked every stage in this category.".to_string(),
             });
         }
         AreaView::Count { label, n } => card.headline = format!("{label}: {n}"),
         AreaView::YesNo { label, .. } => card.headline = label,
-        AreaView::Months { months } => {
-            card.months = months_in_cycle
-                .iter()
-                .map(|&(y, m)| {
-                    (
-                        MONTHS[m as usize - 1].to_string(),
-                        months.iter().any(|g| g.year == y && g.month == m),
-                    )
-                })
-                .collect();
-            card.headline = match months.len() {
-                0 => "No months logged yet".to_string(),
-                1 => "Gave in 1 month this cycle".to_string(),
-                n => format!("Gave in {n} months this cycle"),
-            };
-        }
     }
+    card.reached = card.dots.iter().filter(|on| **on).count();
+    card.summary_text = if !card.dots.is_empty() {
+        None
+    } else {
+        // "PnP attended: 5" -> "5 PnP"; "Baptised" stays.
+        Some(match card.headline.rsplit_once(": ") {
+            Some((label, n)) => format!("{n} {}", label.split_whitespace().next().unwrap_or("")),
+            None => card.headline.clone(),
+        })
+    };
     card
 }
 
@@ -458,36 +595,9 @@ pub fn chip(state: ItemState, cgl_first_name: &str) -> (String, &'static str) {
     match state {
         ItemState::Counts => ("Counts".into(), "counts"),
         ItemState::Pending => (format!("Waiting to share with {cgl_first_name}"), "wait"),
-        ItemState::LetsChat => ("Let's chat".into(), "wait"),
+        ItemState::LetsChat => ("Let’s chat".into(), "wait"),
         ItemState::Withdrawn => ("Withdrawn".into(), "gone"),
         ItemState::Voided => ("Removed".into(), "gone"),
-    }
-}
-
-/// The overview grid row for a card already built.
-pub fn overview_row(card: &Card) -> OverviewRow {
-    let text = if !card.dots.is_empty() {
-        None
-    } else if !card.months.is_empty() {
-        let n = card.months.iter().filter(|(_, given)| *given).count();
-        Some(if n == 1 {
-            "1 month".to_string()
-        } else {
-            format!("{n} months")
-        })
-    } else {
-        // "PnP attended this cycle: 5" -> "5 PnP"; "Baptised" stays.
-        Some(match card.headline.rsplit_once(": ") {
-            Some((label, n)) => format!("{n} {}", label.split_whitespace().next().unwrap_or("")),
-            None => card.headline.clone(),
-        })
-    };
-    OverviewRow {
-        href: card.href.clone(),
-        name: card.name.clone(),
-        dots: card.dots.clone(),
-        text,
-        reached: card.dots.iter().filter(|on| **on).count(),
     }
 }
 
@@ -595,6 +705,7 @@ pub struct RoadStep {
     pub name: &'static str,
     pub reached: bool,
     pub here: bool,
+    pub next: bool,
 }
 
 /// The four stages with `overall` (0–4) marked.
@@ -609,6 +720,7 @@ pub fn road(overall: u8) -> Vec<RoadStep> {
                 name,
                 reached: n <= overall,
                 here: n == overall,
+                next: overall < 4 && n == overall + 1,
             }
         })
         .collect()
