@@ -1,0 +1,118 @@
+//! All-time tracking, Prayer stages, Giving income-band stages, and Quiz verses.
+
+use journey_core::*;
+use time::macros::{date, datetime};
+use time::{Date, Duration};
+
+fn seed() -> Catalogue {
+    Catalogue::parse(SEED_CATALOGUE).expect("seed catalogue is valid")
+}
+
+fn items(entries: &[(&str, &str, Date)]) -> Vec<Item> {
+    let events: Vec<Event> = entries
+        .iter()
+        .enumerate()
+        .map(|(n, (ty, val, on))| Event {
+            id: format!("e{n}"),
+            item_id: format!("e{n}"),
+            kind: EventKind::Submitted,
+            subject_id: "daniel".into(),
+            actor_id: "daniel".into(),
+            source: Source::Member,
+            activity_type: Some((*ty).into()),
+            value: (!val.is_empty()).then(|| (*val).into()),
+            occurred_on: Some(*on),
+            recorded_at: datetime!(2026-10-01 0:00 UTC) + Duration::minutes(n as i64),
+            requires_confirmation: false,
+            note: None,
+            request_key: None,
+        })
+        .collect();
+    replay(&events)
+}
+
+fn stage(area: &str, log: &[Item]) -> u8 {
+    let cat = seed();
+    match area_view(&cat, area, log).expect("known area") {
+        AreaView::Stages { stage, .. } => stage,
+        other => panic!("{area} is not staged: {other:?}"),
+    }
+}
+
+#[test]
+fn earlier_year_entries_count_for_every_category() {
+    let old = date!(2024 - 05 - 12);
+    let log = items(&[
+        ("pnp", "", old),
+        ("lesson", "Foundations", old),
+        ("gave", "<5% of income", old),
+        ("gw_event", "", old),
+    ]);
+    assert_eq!(stage("prayer", &log), 1);
+    assert_eq!(stage("equipping", &log), 1);
+    assert_eq!(stage("giving", &log), 1);
+    assert_eq!(stage("goodworks", &log), 1);
+}
+
+#[test]
+fn prayer_reaches_stages_one_to_four_by_pnp_count() {
+    let d = date!(2026 - 03 - 01);
+    assert_eq!(stage("prayer", &[]), 0);
+    assert_eq!(stage("prayer", &items(&[("pnp", "", d); 1])), 1);
+    assert_eq!(stage("prayer", &items(&[("pnp", "", d); 2])), 1);
+    assert_eq!(stage("prayer", &items(&[("pnp", "", d); 3])), 2);
+    assert_eq!(stage("prayer", &items(&[("pnp", "", d); 8])), 3);
+    assert_eq!(stage("prayer", &items(&[("pnp", "", d); 10])), 4);
+}
+
+#[test]
+fn giving_stages_follow_income_bands_and_stay_member_only() {
+    let cat = seed();
+    let d = date!(2026 - 04 - 01);
+    assert_eq!(stage("giving", &[]), 0);
+    assert_eq!(stage("giving", &items(&[("gave", "<5% of income", d)])), 1);
+    assert_eq!(
+        stage(
+            "giving",
+            &items(&[
+                ("gave", "<5% of income", d),
+                ("gave", "<5% of income", d),
+                ("gave", "<5% of income", d),
+            ])
+        ),
+        2,
+        "three entries in <5% band reach stage 2"
+    );
+    assert_eq!(stage("giving", &items(&[("gave", "5–9% of income", d)])), 3);
+    assert_eq!(stage("giving", &items(&[("gave", "≥10% of income", d)])), 4);
+
+    let giving = cat.area("giving").unwrap();
+    assert!(cat.is_member_only(giving));
+    assert!(cat.is_member_only_type("gave"));
+    let cgl = Actor {
+        person_id: "grace".into(),
+        role: Role::Cgl,
+    };
+    let scope = Scope {
+        leads: vec!["daniel".into()],
+    };
+    assert!(!can(&cgl, &scope, Action::ViewGiving, "daniel", None, &cat));
+}
+
+#[test]
+fn seed_quiz_verses_are_valid() {
+    let cat = seed();
+    assert_eq!(cat.quiz_verses.len(), 16);
+    for q in &cat.quiz_verses {
+        assert!(
+            q.text.to_lowercase().contains(&q.blank.to_lowercase()),
+            "{}",
+            q.reference
+        );
+    }
+    let bad = SEED_CATALOGUE.replacen("blank = \"lamp\"", "blank = \"nonexistent\"", 1);
+    assert!(matches!(
+        Catalogue::parse(&bad),
+        Err(CatalogueError::InvalidQuizVerse { .. })
+    ));
+}

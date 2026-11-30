@@ -1,0 +1,30 @@
+# EGM working file: /egm-brainstorm writes it, /egm-draft reads it.
+# The accepted version is kept as work/NNN-slug/intent.md.
+concepts_brief.md
+
+# Ministry source documents (internal; kept local, not in git)
+docs/source/
+OneDrive_*.zip
+
+# codedb cache
+codedb.snapshot
+
+# EGM working file: /egm-draft writes it; the final design goes to docs/designs/
+design_draft.md
+
+# macOS
+.DS_Store
+
+# wrangler local state (contains account details)
+.wrangler/
+
+# rust
+target/
+
+# worker build output
+crates/web/build/
+
+# PR-Agent local review: venv and its output files
+.pr-agent-venv/
+review.md
+description.md

@@ -1,0 +1,4 @@
+# Glob patterns (relative to repo root) Claude may not edit.
+# Add a test file here after committing it as a failing test, remove it when the spec changes.
+.claude/protected-paths
+crates/journey-core/tests/worked_examples.rs

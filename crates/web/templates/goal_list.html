@@ -1,0 +1,11 @@
+{% if !current.is_empty() %}
+<div class="card goals">
+{% for g in current %}
+<div class="row"><div>
+  <div class="what">{% if g.done %}✓ {% endif %}{{ g.text }}</div>
+  <div class="meta">{{ g.when }}{% if g.done %} · done{% endif %}</div>
+  {% if g.open %}<div class="goal-actions"><form method="post" action="/goals/{{ g.id }}/done" class="inline"><button class="pill">Done</button></form><form method="post" action="/goals/{{ g.id }}/let-go" class="inline"><button class="linkbtn">Let it go</button></form></div>{% endif %}
+</div></div>
+{% endfor %}
+</div>
+{% endif %}

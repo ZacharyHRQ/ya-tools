@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><h1>Members</h1><a class="btn small ghost" href="/guide"><span class="ic" aria-hidden="true">{{ crate::views::icons::GUIDE|safe }}</span>Guide &amp; rubrics</a></div>
+<p class="sub">Sorted by name. “Last updated” is the last time anything was logged.</p>
+{% if members.is_empty() %}
+<div class="empty"><span class="ic" aria-hidden="true">{{ crate::views::icons::MEMBERS|safe }}</span><h2>No members yet</h2><p>Members show up here once they’re added to your CG.</p></div>
+{% endif %}
+<div class="stagger">
+{% for m in members %}
+<a class="card" href="{{ m.href }}"><div class="card-h"><span>{{ m.name }}</span><span class="muted" aria-hidden="true">›</span></div><div class="meta">{% if !m.overall.is_empty() %}{{ m.overall }} · {% endif %}{{ m.last_updated }}</div></a>
+{% endfor %}
+</div>
+{% if !areas.is_empty() %}
+<h2 class="group-h">Your CG by category</h2>
+<p class="sub">Who’s where in each category, so you can see who might value a check-in. Only you see this; members never see each other’s progress.</p>
+{% if let Some(lines) = focus %}<section class="focus" aria-label="Shared focus"><div class="meta">Your members see this shared focus, with no names or numbers:</div>{% for l in lines %}<div>{{ l }}</div>{% endfor %}</section>{% endif %}
+{% if let Some(t) = trend %}
+<section class="card trend" aria-label="How the CG has moved">
+  <div class="card-h"><h3>How the CG has moved</h3></div>
+  <svg class="trendchart" viewBox="0 0 {{ t.chart.width }} {{ t.chart.height }}" role="img" aria-label="{{ t.chart.label }}">
+    <line class="axis" x1="6" y1="{{ t.chart.base_y }}" x2="{{ t.chart.width - 6 }}" y2="{{ t.chart.base_y }}"/>
+    {% for (x, y, w, h) in t.chart.bars %}<rect class="bar" x="{{ x }}" y="{{ y }}" width="{{ w }}" height="{{ h }}" rx="2"/>{% endfor %}
+    {% if !t.chart.line.is_empty() %}<polyline class="growth" points="{{ t.chart.line }}"/>{% endif %}
+    {% for (x, y) in t.chart.dots %}<circle class="gdot" cx="{{ x }}" cy="{{ y }}" r="3"/>{% endfor %}
+    {% for (x, l) in t.chart.labels %}<text class="tick" x="{{ x }}" y="{{ t.chart.height - 3 }}" text-anchor="middle">{{ l }}</text>{% endfor %}
+  </svg>
+  <p class="meta"><span class="key bar"></span> entries logged · <span class="key line"></span> how far the CG has come across the categories (no one is shown on their own)</p>
+  {% for l in t.lines %}<div>{{ l }}</div>{% endfor %}
+</section>
+{% endif %}
+{% for a in areas %}
+<section class="card garea">
+  <div class="card-h"><h3>{{ a.name }}</h3><span class="meta">{{ a.headline }}</span></div>
+  {% if let Some(s) = a.strip %}
+  <svg class="strip" viewBox="0 0 {{ s.width }} {{ s.height }}" role="img" aria-label="{{ s.label }}">
+    <line class="axis" x1="10" y1="{{ s.axis_y }}" x2="{{ s.width - 10 }}" y2="{{ s.axis_y }}"/>
+    <line class="mean" x1="{{ s.mean_x }}" y1="2" x2="{{ s.mean_x }}" y2="{{ s.axis_y }}"/>
+    {% for d in s.dots %}<circle class="gdot" cx="{{ d.x }}" cy="{{ d.y }}" r="6" tabindex="0" data-name="{{ d.name }}" data-stage="{{ d.stage_label }}" aria-label="{{ d.name }} · {{ d.stage_label }}"><title>{{ d.name }} · {{ d.stage_label }}</title></circle>{% endfor %}
+    {% for (x, t) in s.ticks %}<text class="tick" x="{{ x }}" y="{{ s.height - 3 }}" text-anchor="middle">{{ t }}</text>{% endfor %}
+  </svg>
+  <div class="strip-tip" role="status" aria-live="polite" hidden></div>
+  {% endif %}
+  <dl class="grows">
+  {% for (label, names) in a.rows %}{% if !label.is_empty() %}<dt>{{ label }}</dt>{% endif %}<dd>{{ names }}</dd>{% endfor %}
+  </dl>
+  {% if let Some(n) = a.note %}<div class="meta">{{ n }}</div>{% endif %}
+</section>
+{% endfor %}
+{% endif %}
+<script>
+  (() => {
+    const clear = (card) => {
+      if (!card) return;
+      card.querySelectorAll(".gdot.active").forEach((d) => d.classList.remove("active"));
+      const tip = card.querySelector(".strip-tip");
+      if (tip) { tip.hidden = true; tip.textContent = ""; }
+    };
+    const show = (dot) => {
+      const card = dot.closest(".garea");
+      if (!card) return;
+      clear(card);
+      dot.classList.add("active");
+      const tip = card.querySelector(".strip-tip");
+      if (tip) {
+        tip.textContent = `${dot.dataset.name} · ${dot.dataset.stage}`;
+        tip.hidden = false;
+      }
+    };
+    document.querySelectorAll(".strip .gdot").forEach((dot) => {
+      dot.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") show(dot); });
+      dot.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") clear(dot.closest(".garea")); });
+      dot.addEventListener("focus", () => show(dot));
+      dot.addEventListener("blur", () => clear(dot.closest(".garea")));
+      dot.addEventListener("click", (e) => { e.stopPropagation(); show(dot); });
+    });
+    document.addEventListener("click", () => {
+      document.querySelectorAll(".garea").forEach(clear);
+    });
+  })();
+</script>
+{% endblock %}

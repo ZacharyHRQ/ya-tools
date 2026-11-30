@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<p><a href="{{ back_href }}">Back</a></p>
+<h1>{{ heading }}</h1>
+<form method="post" action="/log">
+  <input type="hidden" name="for" value="{{ for_id }}">
+  <input type="hidden" name="type" value="{{ type_id }}">
+  <input type="hidden" name="request_key" value="{{ request_key }}">
+  {% if field_kind == "pick" %}<label for="value">{{ field_name }}</label><select id="value" name="value">{% for o in options %}<option>{{ o }}</option>{% endfor %}</select>{% endif %}
+  {% if field_kind == "text" %}<label for="value">{{ field_name }}</label><input id="value" name="value" required maxlength="120" placeholder="{{ placeholder }}">{% endif %}
+  <label for="date">Completed</label><input id="date" name="date" type="date" required value="{{ today }}" min="{{ min_date }}" max="{{ today }}">
+  {% if show_reflection %}<label for="reflection">Reflection (optional)</label><textarea id="reflection" name="reflection" maxlength="1000" rows="3" placeholder="What is God showing you?" aria-describedby="private"></textarea>{% if show_share %}<fieldset class="share" id="private"><legend class="sr">Who sees your reflection</legend><label><input type="radio" name="share" value="cg" checked> <span class="ic" aria-hidden="true">{{ crate::views::icons::MEMBERS|safe }}</span>Share with my CG: everyone in your CG can read it</label><label><input type="radio" name="share" value="private"> <span class="ic" aria-hidden="true">{{ crate::views::icons::LOCK|safe }}</span>Keep private: only you</label></fieldset>{% else %}<p class="muted lock-note" id="private"><span class="ic" aria-hidden="true">{{ crate::views::icons::LOCK|safe }}</span>Only you can see this</p>{% endif %}{% endif %}
+  <p class="muted">{{ hint }}</p>
+  <button class="btn wide form-submit">Save</button>
+</form>
+{% endblock %}

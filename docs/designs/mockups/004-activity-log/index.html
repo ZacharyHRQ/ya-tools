@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Brighton Journey – prototype</title>
+<style>
+  :root {
+    --ink: #1f2a24; --paper: #fbfaf6; --green: #2f5d50; --green-soft: #e8f0ec;
+    --muted: #6b6f69; --line: #e4e0d6; --amber: #7a5c14; --amber-soft: #f6efdc;
+    --r: 14px;
+  }
+  html { background: var(--background, #ece8df); }
+  body { margin: 0; font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--ink); }
+  .app { max-width: 420px; margin: 0 auto; background: var(--paper); border-radius: var(--r); padding: 16px; box-sizing: border-box; }
+  h1, h2, h3 { font-family: Georgia, "Times New Roman", serif; font-weight: 600; margin: 0; }
+  h1 { font-size: 21px; } h2 { font-size: 18px; margin: 4px 0 2px; } h3 { font-size: 16px; }
+  .demo { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); background: #f1eee6; border-radius: 10px; padding: 8px 10px; margin-bottom: 14px; }
+  .demo select { flex: 1; font: inherit; padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); }
+  .sub { color: var(--muted); font-size: 13px; margin: 2px 0 12px; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 10px 0 14px; }
+  .tabs button { flex: 1; background: none; border: 0; padding: 9px 4px; font: inherit; font-size: 14px; color: var(--muted); border-bottom: 2px solid transparent; cursor: pointer; }
+  .tabs button.on { color: var(--green); border-color: var(--green); font-weight: 600; }
+  .badge { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--green); color: #fff; font-size: 11px; line-height: 18px; margin-left: 4px; }
+  .card { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; background: #fff; }
+  .card-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .verse { font-style: italic; color: var(--muted); font-size: 13px; margin: 2px 0 8px; }
+  .tag { font-size: 11px; color: var(--amber); background: var(--amber-soft); border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
+  .path { display: flex; align-items: center; margin: 6px 0 4px; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--green); box-sizing: border-box; background: #fff; flex: none; }
+  .dot.on { background: var(--green); }
+  .seg { flex: 1; height: 2px; background: var(--line); }
+  .seg.on { background: var(--green); }
+  .stage { font-size: 14px; font-weight: 600; color: var(--green); }
+  .next { font-size: 13px; margin-top: 4px; }
+  .have { font-size: 12px; color: var(--muted); }
+  .waiting { font-size: 12px; color: var(--amber); margin-top: 6px; }
+  .muted { color: var(--muted); }
+  .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .row:last-child { border-bottom: 0; }
+  .row .what { font-size: 14px; }
+  .row .meta { font-size: 12px; color: var(--muted); }
+  .chip { font-size: 11px; border-radius: 6px; padding: 2px 7px; white-space: nowrap; }
+  .chip.counts { background: var(--green-soft); color: var(--green); }
+  .chip.pending, .chip.chat { background: var(--amber-soft); color: var(--amber); }
+  .chip.gone { background: #f0efeb; color: var(--muted); }
+  .struck .what { text-decoration: line-through; color: var(--muted); }
+  .note { font-size: 13px; background: var(--amber-soft); border-radius: 8px; padding: 6px 8px; margin-top: 6px; }
+  .btn { font: inherit; font-size: 14px; border-radius: 9px; padding: 8px 12px; cursor: pointer; border: 1px solid var(--green); background: var(--green); color: #fff; }
+  .btn.ghost { background: #fff; color: var(--green); }
+  .btn.small { font-size: 12px; padding: 4px 9px; border-radius: 7px; }
+  .btn.link { border: 0; background: none; color: var(--green); padding: 0; text-decoration: underline; font-size: 12px; }
+  .btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; }
+  .chips button { font: inherit; font-size: 13px; border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 18px; padding: 6px 11px; cursor: pointer; }
+  .chips button.on { border-color: var(--green); background: var(--green-soft); color: var(--green); font-weight: 600; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input, select.f, textarea { font: inherit; width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px; background: #fff; color: var(--ink); }
+  textarea { min-height: 60px; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .toast { background: var(--green-soft); color: var(--green); border-radius: 10px; padding: 9px 12px; font-size: 13px; margin-bottom: 12px; }
+  .group { margin-bottom: 14px; }
+  .group h3 { margin-bottom: 4px; }
+  .member { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .foot { font-size: 12px; color: var(--muted); text-align: center; margin-top: 16px; }
+  .modal { border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 16px; }
+  .modal p { margin: 8px 0; }
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<script>
+// ---------- Seed data (sample only; categories and rules mirror docs/domain/brighton-journey.md) ----------
+const TODAY = '2026-10-27';
+const CYCLE_START = '2026-01-01';
+const STAGE_NAMES = ['Starting out', 'Growing in devotion', 'Expanding your reach', 'Becoming a multiplying disciple'];
+
+const PEOPLE = {
+  grace:  { name: 'Grace Tan',  first: 'Grace',  role: 'cgl' },
+  daniel: { name: 'Daniel Lim', first: 'Daniel', role: 'member' },
+  joanna: { name: 'Joanna Ong', first: 'Joanna', role: 'member' },
+  marcus: { name: 'Marcus Lee', first: 'Marcus', role: 'member' },
+  priya:  { name: 'Priya Nair', first: 'Priya',  role: 'member' },
+  samuel: { name: 'Samuel Koh', first: 'Samuel', role: 'member' },
+};
+const CG = { name: 'CG Hope', cgl: 'grace', members: ['daniel', 'joanna', 'marcus', 'priya', 'samuel'] };
+
+const CATEGORIES = [
+  { id: 'word', name: 'Growing in Word' },
+  { id: 'membership', name: 'Membership' },
+  { id: 'giving', name: 'Giving' },
+  { id: 'serving', name: 'Serving' },
+  { id: 'mentoring', name: 'Mentoring' },
+  { id: 'prayer', name: 'Prayer' },
+  { id: 'equipping', name: 'Equipping' },
+  { id: 'missions', name: 'Missions' },
+  { id: 'goodworks', name: 'Good Works' },
+  { id: 'evangelism', name: 'Evangelism' },
+];
+
+const BEGIN = ['Begin 1', 'Begin 2', 'Begin 3', 'Begin 4'];
+// needsConfirming is per-milestone data; copied onto each item when it is logged.
+const TYPES = {
+  gospel:      { cat: 'word', label: 'Read a gospel', field: { name: 'Which gospel', options: ['Matthew', 'Mark', 'Luke', 'John'] }, needsConfirming: true, fmt: v => `Read the gospel of ${v}` },
+  verse:       { cat: 'word', label: 'Memorised a verse', field: { name: 'Verse reference', placeholder: 'e.g. Romans 12:1' }, needsConfirming: true, fmt: v => `Memorised ${v}` },
+  book:        { cat: 'word', label: 'Read a book of the Bible', field: { name: 'Which book', placeholder: 'e.g. Acts' }, fmt: v => `Read ${v}` },
+  baptised:    { cat: 'membership', label: 'Baptised', fmt: () => 'Baptised' },
+  served:      { cat: 'serving', label: 'Served', field: { name: 'Where', options: ['CG', 'Zone', 'Sunday Service'] }, fmt: v => `Served in ${v}` },
+  begin:       { cat: 'mentoring', label: 'Completed a Begin module', field: { name: 'Module', options: BEGIN }, fmt: v => `Completed ${v}` },
+  beginTaught: { cat: 'mentoring', label: 'Taught a Begin class', field: { name: 'Module', options: BEGIN }, fmt: v => `Taught ${v}` },
+  pnp:         { cat: 'prayer', label: 'Attended PnP', fmt: () => 'Attended PnP' },
+  lesson:      { cat: 'equipping', label: 'Attended an Equipping lesson', field: { name: 'Module', placeholder: 'e.g. Foundations' }, fmt: v => `Equipping lesson – ${v}` },
+  beyond:      { cat: 'missions', label: 'Attended Beyond Conference', fmt: () => 'Attended Beyond Conference' },
+  trip:        { cat: 'missions', label: 'Went on a missions trip', field: { name: 'Where', placeholder: 'e.g. Cambodia' }, fmt: v => `Missions trip – ${v}` },
+  gw:          { cat: 'goodworks', label: 'Volunteered at a Good Works event', fmt: () => 'Volunteered at a Good Works event' },
+  bc:          { cat: 'goodworks', label: 'Volunteered for a BC project', fmt: () => 'Volunteered for a BC project' },
+  invite:      { cat: 'evangelism', label: 'Invited a friend', fmt: () => 'Invited a friend' },
+};
+
+// ---------- Append-only item log ----------
+const ITEMS = [];
+let nextId = 1;
+function logItem(member, type, value, occurred, by = member, logged = occurred) {
+  const byCgl = PEOPLE[by].role === 'cgl';
+  const it = {
+    id: nextId++, member, type, value: value || '', occurred_on: occurred, logged_at: logged,
+    entered_by: by, source: byCgl ? 'cgl' : 'member',
+    requires_confirmation: !!TYPES[type].needsConfirming,   // flag as it was at log time
+    history: [{ kind: 'submitted', by, at: logged }],
+  };
+  ITEMS.push(it);
+  return it;
+}
+const ev = (it, kind, by, at, note) => (it.history.push({ kind, by, at, note }), it);
+
+function itemState(it) {
+  let s;
+  for (const h of it.history) {
+    if (h.kind === 'submitted') s = it.requires_confirmation && it.source !== 'cgl' ? 'pending' : 'counts';
+    else if (h.kind === 'confirmed') s = 'counts';
+    else if (h.kind === 'chat') s = 'chat';
+    else if (h.kind === 'withdrawn') s = 'withdrawn';
+    else if (h.kind === 'voided') s = 'voided';
+  }
+  return s;
+}
+const chatNote = it => [...it.history].reverse().find(h => h.kind === 'chat');
+const pendingSince = it => it.history[0].at;
+
+// Daniel
+ev(logItem('daniel', 'gospel', 'Mark', '2026-03-02'), 'confirmed', 'grace', '2026-03-09');
+ev(logItem('daniel', 'gospel', 'John', '2026-05-10'), 'confirmed', 'grace', '2026-05-12');
+ev(logItem('daniel', 'verse', 'John 3:16', '2026-02-15'), 'confirmed', 'grace', '2026-02-20');
+ev(logItem('daniel', 'verse', 'Psalm 23:1', '2026-04-11'), 'confirmed', 'grace', '2026-04-18');
+logItem('daniel', 'verse', 'Romans 12:1', '2026-09-28');
+logItem('daniel', 'verse', 'Proverbs 3:5', '2026-10-20');
+['2026-02-06', '2026-04-03', '2026-06-05', '2026-08-07', '2026-10-02'].forEach(d => logItem('daniel', 'pnp', '', d));
+logItem('daniel', 'served', 'CG', '2026-04-05'); logItem('daniel', 'served', 'Zone', '2026-06-14');
+logItem('daniel', 'begin', 'Begin 1', '2026-03-20');
+logItem('daniel', 'gw', '', '2026-07-11'); logItem('daniel', 'beyond', '', '2026-06-01');
+logItem('daniel', 'invite', '', '2026-08-02'); logItem('daniel', 'invite', '', '2026-10-05');
+// Joanna
+['Matthew', 'Mark', 'Luke'].forEach((g, i) => ev(logItem('joanna', 'gospel', g, `2026-0${3 + i}-10`), 'confirmed', 'grace', `2026-0${3 + i}-14`));
+logItem('joanna', 'gospel', 'John', '2026-10-18');
+['John 3:16', 'Romans 8:28', 'Joshua 1:9', 'Isaiah 40:31'].forEach((v, i) => ev(logItem('joanna', 'verse', v, `2026-0${2 + i}-08`), 'confirmed', 'grace', `2026-0${2 + i}-12`));
+logItem('joanna', 'book', 'Acts', '2026-07-30'); logItem('joanna', 'baptised', '', '2026-04-05');
+logItem('joanna', 'begin', 'Begin 1', '2026-02-21'); logItem('joanna', 'begin', 'Begin 2', '2026-06-20');
+['Foundations', 'Foundations', 'Prayer life'].forEach((m, i) => logItem('joanna', 'lesson', m, `2026-0${5 + i}-16`));
+['01-09', '02-06', '03-06', '04-03', '05-01', '06-05', '08-07', '09-04'].forEach(d => logItem('joanna', 'pnp', '', `2026-${d}`));
+logItem('joanna', 'served', 'Zone', '2026-05-10'); logItem('joanna', 'served', 'Sunday Service', '2026-08-16');
+logItem('joanna', 'gw', '', '2026-03-14'); logItem('joanna', 'gw', '', '2026-09-19'); logItem('joanna', 'bc', '', '2026-10-10');
+// Marcus (mostly logged by Grace on his behalf)
+logItem('marcus', 'pnp', '', '2026-09-04', 'grace', '2026-09-12'); logItem('marcus', 'pnp', '', '2026-10-02', 'grace', '2026-10-10');
+logItem('marcus', 'begin', 'Begin 1', '2026-10-03', 'grace', '2026-10-10');
+logItem('marcus', 'served', 'CG', '2026-10-11');
+// Priya
+ev(logItem('priya', 'gospel', 'Luke', '2026-05-02'), 'confirmed', 'grace', '2026-05-08');
+ev(logItem('priya', 'verse', 'Philippians 4:6', '2026-10-02'), 'chat', 'grace', '2026-10-12', "Let's chat about this one at CG on Friday.");
+['2026-06-05', '2026-08-07', '2026-10-02'].forEach(d => logItem('priya', 'pnp', '', d));
+ev(logItem('priya', 'pnp', '', '2026-10-02'), 'voided', 'priya', '2026-10-03', 'Logged twice by mistake');
+logItem('priya', 'lesson', 'Foundations', '2026-07-18'); logItem('priya', 'beyond', '', '2026-06-01'); logItem('priya', 'trip', 'Cambodia', '2026-07-20');
+// Samuel (quiet since June)
+logItem('samuel', 'pnp', '', '2026-06-05'); logItem('samuel', 'served', 'CG', '2026-06-07');
+// Grace (the CGL tracks her own journey; her items count immediately)
+['Matthew', 'Mark', 'Luke', 'John'].forEach((g, i) => logItem('grace', 'gospel', g, `2026-0${1 + i}-15`));
+['John 3:16', 'Romans 12:1', 'Psalm 23:1', 'Joshua 1:9', 'Isaiah 40:31', 'Romans 8:28', 'Micah 6:8', 'Matthew 6:33'].forEach((v, i) => logItem('grace', 'verse', v, `2026-0${1 + i}-20`));
+['Acts', 'Ruth', 'James'].forEach((b, i) => logItem('grace', 'book', b, `2026-0${4 + i}-02`));
+logItem('grace', 'baptised', '', '2026-01-04');
+['Begin 1', 'Begin 2', 'Begin 3'].forEach((m, i) => logItem('grace', 'begin', m, `2026-0${1 + i}-11`)); logItem('grace', 'beginTaught', 'Begin 1', '2026-08-22');
+['01-09', '02-06', '03-06', '04-03', '05-01', '06-05', '07-03', '08-07', '09-04'].forEach(d => logItem('grace', 'pnp', '', `2026-${d}`));
+logItem('grace', 'served', 'CG', '2026-01-25'); logItem('grace', 'served', 'Zone', '2026-02-08'); logItem('grace', 'served', 'Sunday Service', '2026-03-15');
+['2026-03-14', '2026-06-13', '2026-09-19'].forEach(d => logItem('grace', 'gw', '', d));
+['2026-02-01', '2026-05-03', '2026-09-06'].forEach(d => logItem('grace', 'invite', '', d));
+logItem('grace', 'beyond', '', '2026-06-01'); logItem('grace', 'trip', 'Cambodia', '2026-07-20'); logItem('grace', 'trip', 'Batam', '2026-09-26');
+
+// ---------- Stage rules (rule kinds: count, distinct count, all-of, one-of, yes/no) ----------
+function evaluate(cat, items) {
+  const of = t => items.filter(i => i.type === t);
+  const distinct = t => new Set(of(t).map(i => i.value.trim().toLowerCase())).size;
+  const n = t => of(t).length;
+  const r = (met, next, have, extra = {}) => {
+    let stage = 0;
+    while (stage < 4 && met[stage] === true) stage++;
+    return { kind: 'stages', stage, next: next[stage], have, ...extra };
+  };
+  switch (cat) {
+    case 'word': {
+      const g = distinct('gospel'), v = distinct('verse'), b = distinct('book');
+      return r([g >= 1 && v >= 2, g >= 4 && v >= 4, g >= 4 && b >= 2 && v >= 6, g >= 4 && b >= 3 && v >= 8],
+        ['Read 1 gospel and memorise 2 verses', 'Read all 4 gospels and memorise 4 verses', 'Read 2 more books of the Bible and memorise 6 verses', 'Read 3 books of the Bible and memorise 8 verses'],
+        `${g} of 4 gospels · ${v} verses · ${b} other books`);
+    }
+    case 'membership':
+      return { kind: 'yesno', yes: n('baptised') > 0, provisional: 'How this area is staged is still being decided.' };
+    case 'giving':
+      return { kind: 'later', text: 'Giving comes in a later version, together with pro-rated tracking.' };
+    case 'serving': {
+      const w = new Set(of('served').map(i => i.value));
+      return r([w.has('CG') && w.has('Zone'), w.has('Zone') && w.has('Sunday Service'), null, null],
+        ['Serve in your CG and your Zone', 'Serve in your Zone and at Sunday Service', 'Stages 3–4 are still being defined'],
+        `Served in: ${[...w].join(', ') || 'nowhere logged yet'}`, { provisional: 'Stages 3–4 are still being defined.' });
+    }
+    case 'mentoring': {
+      const m = new Set(of('begin').map(i => i.value)), b1 = m.has('Begin 1');
+      return r([b1, b1 && m.size >= 2, b1 && m.size >= 3, n('beginTaught') >= 1],
+        ['Complete Begin 1', 'Complete one more Begin module', 'Complete another Begin module', 'Teach any of the Begin series'],
+        `${m.size} Begin module${m.size === 1 ? '' : 's'} completed`);
+    }
+    case 'prayer':
+      return { kind: 'count', label: 'PnP attended this cycle', value: n('pnp'), note: 'Your Prayer stage will show once pro-rated tracking is ready, so that joining partway through the year is fair.' };
+    case 'equipping': {
+      const l = n('lesson');
+      return r([l >= 1, l >= 3, null, null],
+        ['Attend 1 Equipping lesson', 'Attend 3 Equipping lessons', 'Stage 3 (finishing a whole module) is still being defined'],
+        `${l} lesson${l === 1 ? '' : 's'} attended`, { provisional: 'Stage 3 is still being defined.' });
+    }
+    case 'missions': {
+      const c = n('beyond'), t = n('trip');
+      return r([c >= 1, c >= 1, t >= 1, t >= 2],
+        ['Attend Beyond Conference', 'Attend Beyond Conference', 'Go on a missions trip', 'Go on a second missions trip'],
+        `${c ? 'Beyond Conference attended' : 'Beyond Conference not yet'} · ${t} trip${t === 1 ? '' : 's'}`, { provisional: 'Stages 1–2 are still being clarified.' });
+    }
+    case 'goodworks': {
+      const e = n('gw'), p = n('bc');
+      return r([e >= 1, e >= 2, e >= 2 || p >= 1, e >= 3 || p >= 1],
+        ['Volunteer at a Good Works event', 'Volunteer at a second Good Works event', 'Volunteer for a BC project, or another event', 'Volunteer at a third event, or a BC project'],
+        `${e} event${e === 1 ? '' : 's'} · ${p} BC project${p === 1 ? '' : 's'}`);
+    }
+    case 'evangelism': {
+      const i = n('invite');
+      return r([i >= 1, i >= 2, i >= 3, null],
+        ['Invite a friend', 'Invite another friend', 'Invite a third friend', 'Stage 4 is still being defined'],
+        `${i} friend${i === 1 ? '' : 's'} invited`, { provisional: 'Stage 4 is still being defined.' });
+    }
+  }
+}
+
+// ---------- UI state ----------
+const S = { viewer: 'daniel', tab: 'journey', member: null, form: null, chatFor: null, toast: '', acked: {} };
+const isCgl = id => PEOPLE[id].role === 'cgl';
+const cglOf = id => (isCgl(id) ? null : CG.cgl);
+const itemsOf = id => ITEMS.filter(i => i.member === id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const fmtDate = iso => { const [y, m, d] = iso.split('-').map(Number); return `${d} ${MONTHS[m - 1]} ${y}`; };
+const daysAgo = iso => Math.round((Date.parse(TODAY) - Date.parse(iso)) / 86400000);
+const describe = it => TYPES[it.type].fmt(esc(it.value));
+const queueItems = () => ITEMS.filter(i => CG.members.includes(i.member) && ['pending', 'chat'].includes(itemState(i)));
+const lastUpdated = id => itemsOf(id).reduce((m, i) => (i.logged_at > m ? i.logged_at : m), '');
+
+// ---------- Views ----------
+function journey(id) {
+  const counting = itemsOf(id).filter(i => itemState(i) === 'counts');
+  const waiting = itemsOf(id).filter(i => ['pending', 'chat'].includes(itemState(i)));
+  return CATEGORIES.map(c => {
+    const res = evaluate(c.id, counting.filter(i => TYPES[i.type].cat === c.id));
+    const w = waiting.filter(i => TYPES[i.type].cat === c.id).length;
+    let body = '';
+    if (res.kind === 'stages') {
+      const dots = [1, 2, 3, 4].map(k => `${k > 1 ? `<span class="seg ${res.stage >= k ? 'on' : ''}"></span>` : ''}<span class="dot ${res.stage >= k ? 'on' : ''}"></span>`).join('');
+      body = `<div class="path">${dots}</div>
+        <div class="stage">${res.stage ? `Stage ${res.stage} · ${STAGE_NAMES[res.stage - 1]}` : 'Your first step is ahead'}</div>
+        <div class="have">${res.have}</div>
+        <div class="next">${res.next ? `<b>Next step:</b> ${res.next}` : 'You have walked every stage in this area this cycle.'}</div>`;
+    } else if (res.kind === 'yesno') {
+      body = `<div class="stage">${res.yes ? 'Baptised' : 'Not yet baptised'}</div>`;
+    } else if (res.kind === 'count') {
+      body = `<div class="stage">${res.label}: ${res.value}</div><div class="have">${res.note}</div>`;
+    } else {
+      body = `<div class="have">${res.text}</div>`;
+    }
+    const prov = res.provisional ? `<span class="tag" title="${esc(res.provisional)}">being finalised</span>` : '';
+    const wait = w && cglOf(id) ? `<div class="waiting">${w} waiting to share with ${PEOPLE[cglOf(id)].first}</div>` : '';
+    return `<div class="card"><div class="card-h"><h3>${c.name}</h3>${prov}</div><div class="verse">Grounding verse to be chosen</div>${body}${wait}</div>`;
+  }).join('');
+}
+
+function logList(id, viewer) {
+  const list = itemsOf(id).slice().sort((a, b) => (b.occurred_on + b.id).localeCompare(a.occurred_on + a.id));
+  if (!list.length) return '<p class="muted">Nothing logged yet.</p>';
+  const cgl = cglOf(id);
+  return list.map(it => {
+    const st = itemState(it);
+    const chip = {
+      counts: '<span class="chip counts">Counts</span>',
+      pending: `<span class="chip pending">Waiting to share with ${cgl ? PEOPLE[cgl].first : 'your CGL'}</span>`,
+      chat: '<span class="chip chat">Let\'s chat</span>',
+      withdrawn: '<span class="chip gone">Withdrawn</span>',
+      voided: '<span class="chip gone">Removed</span>',
+    }[st];
+    const confirmed = it.history.find(h => h.kind === 'confirmed');
+    const meta = [fmtDate(it.occurred_on)];
+    if (it.entered_by !== it.member) meta.push(`added by ${PEOPLE[it.entered_by].first}`);
+    if (confirmed && st === 'counts') meta.push(`confirmed with ${PEOPLE[confirmed.by].first}`);
+    const voided = it.history.find(h => h.kind === 'voided');
+    if (voided) meta.push(`removed by ${PEOPLE[voided.by].first}: ${esc(voided.note)}`);
+    const n = st === 'chat' ? chatNote(it) : null;
+    const note = n ? `<div class="note">${PEOPLE[n.by].first}: “${esc(n.note)}”</div>` : '';
+    const acts = [];
+    if (['pending', 'chat'].includes(st) && viewer === it.member && it.entered_by === it.member) acts.push(`<button class="btn link" data-act="withdraw" data-id="${it.id}">Withdraw</button>`);
+    if (st === 'counts' && (viewer === it.member || (isCgl(viewer) && viewer !== it.member))) acts.push(`<button class="btn link" data-act="void" data-id="${it.id}">Remove (logged by mistake)</button>`);
+    return `<div class="row ${['withdrawn', 'voided'].includes(st) ? 'struck' : ''}"><div><div class="what">${describe(it)}</div><div class="meta">${meta.join(' · ')}</div>${note}${acts.length ? `<div class="btns">${acts.join('')}</div>` : ''}</div>${chip}</div>`;
+  }).join('');
+}
+
+function logForm(forId) {
+  const f = S.form && S.form.for === forId ? S.form : (S.form = { for: forId, cat: null, type: null });
+  const cats = CATEGORIES.filter(c => c.id !== 'giving');
+  let html = `<label>Area</label><div class="chips">${cats.map(c => `<button class="${f.cat === c.id ? 'on' : ''}" data-act="pick-cat" data-v="${c.id}">${c.name}</button>`).join('')}</div>`;
+  if (f.cat) {
+    const types = Object.entries(TYPES).filter(([, t]) => t.cat === f.cat);
+    html += `<label>What did you do?</label><div class="chips">${types.map(([k, t]) => `<button class="${f.type === k ? 'on' : ''}" data-act="pick-type" data-v="${k}">${t.label}</button>`).join('')}</div>`;
+  }
+  if (f.type) {
+    const t = TYPES[f.type];
+    if (t.field) {
+      html += `<label>${t.field.name}</label>` + (t.field.options
+        ? `<select class="f" id="fv">${t.field.options.map(o => `<option>${o}</option>`).join('')}</select>`
+        : `<input id="fv" placeholder="${t.field.placeholder}">`);
+    }
+    html += `<label>When</label><input id="fd" type="date" value="${TODAY}" min="${CYCLE_START}" max="${TODAY}">`;
+    const byCgl = isCgl(S.viewer);
+    const hint = t.needsConfirming && !byCgl
+      ? `You'll share this one with ${PEOPLE[cglOf(forId)].first} before it counts, usually at your monthly CG meeting.`
+      : byCgl && forId !== S.viewer ? `This counts straight away and shows “added by ${PEOPLE[S.viewer].first}” to ${PEOPLE[forId].first}.` : 'This counts straight away.';
+    html += `<div class="hint">${hint}</div><div class="btns" style="margin-top:12px"><button class="btn" data-act="submit">Log it</button></div>`;
+  }
+  return html;
+}
+
+function queue() {
+  const q = queueItems();
+  if (!q.length) return '<p class="muted">Nothing waiting. Your members will appear here when they log something to share with you.</p>';
+  return `<p class="sub">Things your members would like to share with you. Confirming is best done together, at CG.</p>` +
+    CG.members.slice().sort((a, b) => PEOPLE[a].name.localeCompare(PEOPLE[b].name)).map(m => {
+      const mine = q.filter(i => i.member === m);
+      if (!mine.length) return '';
+      const plain = mine.filter(i => itemState(i) === 'pending');
+      const rows = mine.map(it => {
+        const st = itemState(it), wait = daysAgo(pendingSince(it));
+        const n = chatNote(it);
+        const editing = S.chatFor === it.id;
+        return `<div class="row"><div style="flex:1"><div class="what">${describe(it)}</div>
+          <div class="meta">${fmtDate(it.occurred_on)}${wait >= 21 ? ` · <span style="color:var(--amber)">waiting ${Math.floor(wait / 7)} weeks</span>` : ''}</div>
+          ${st === 'chat' && !editing ? `<div class="note">You: “${esc(n.note)}”</div>` : ''}
+          ${editing ? `<textarea id="cn">Let's chat about this one at CG.</textarea><div class="btns"><button class="btn small" data-act="chat-save" data-id="${it.id}">Save note</button><button class="btn small ghost" data-act="chat-cancel">Cancel</button></div>`
+                    : `<div class="btns"><button class="btn small" data-act="confirm" data-id="${it.id}">Confirm</button>${st === 'pending' ? `<button class="btn small ghost" data-act="chat-open" data-id="${it.id}">Let's chat</button>` : ''}</div>`}
+          </div></div>`;
+      }).join('');
+      const all = plain.length > 1 ? `<button class="btn link" data-act="confirm-all" data-v="${m}">Confirm all ${plain.length} for ${PEOPLE[m].first}</button>` : '';
+      return `<div class="group card"><div class="card-h"><h3>${PEOPLE[m].name}</h3>${all}</div>${rows}</div>`;
+    }).join('');
+}
+
+function members() {
+  return `<p class="sub">${CG.name} · sorted by name</p>` + CG.members.slice().sort((a, b) => PEOPLE[a].name.localeCompare(PEOPLE[b].name)).map(m => {
+    const lu = lastUpdated(m);
+    return `<div class="member" data-act="open-member" data-v="${m}"><div><div>${PEOPLE[m].name}</div><div class="meta muted" style="font-size:12px">${lu ? `Last updated ${fmtDate(lu)}` : 'Nothing logged yet'}</div></div><span class="muted">›</span></div>`;
+  }).join('');
+}
+
+function memberDetail(m) {
+  return `<button class="btn link" data-act="back">‹ All members</button><h2>${PEOPLE[m].name}</h2>
+    <div class="btns" style="margin:8px 0 14px"><button class="btn small" data-act="log-for" data-v="${m}">Log something for ${PEOPLE[m].first}</button></div>
+    ${S.form && S.form.for === m && S.tab === 'members' ? `<div class="card">${logForm(m)}</div>` : ''}
+    ${journey(m)}<h3 style="margin:14px 0 4px">${PEOPLE[m].first}'s log</h3><div class="card">${logList(m, S.viewer)}</div>`;
+}
+
+function disclaimer() {
+  return `<div class="modal"><h2>Before you begin</h2>
+    <p>This app is a tool for discipleship. It is not a competition, and it is not a measure of your faith.</p>
+    <p>Everyone's journey is their own. Only you and your CGL can see your progress, and nobody is compared with anyone else.</p>
+    <p class="muted" style="font-size:13px">Grounding verse to be chosen.</p>
+    <div class="btns"><button class="btn" data-act="ack">I understand</button></div></div>`;
+}
+
+function render() {
+  const v = S.viewer, cgl = isCgl(v);
+  const opts = Object.entries(PEOPLE).map(([k, p]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${p.name} (${p.role === 'cgl' ? 'CGL' : 'member'})</option>`).join('');
+  let html = `<div class="demo">Prototype · viewing as <select id="viewer">${opts}</select></div>`;
+  if (!S.acked[v]) { document.getElementById('app').innerHTML = html + disclaimer(); return; }
+  const q = queueItems().length;
+  const tabs = cgl
+    ? [['queue', `To confirm${q ? `<span class="badge">${q}</span>` : ''}`], ['members', 'Members'], ['journey', 'My journey'], ['log', 'Log'], ['mylog', 'My log']]
+    : [['journey', 'My journey'], ['log', 'Log'], ['mylog', 'My log']];
+  html += `<h1>Hi ${PEOPLE[v].first}</h1><div class="sub">${CG.name} · cycle Jan 2026 – Jan 2027</div>`;
+  html += `<div class="tabs">${tabs.map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-act="tab" data-v="${k}">${l}</button>`).join('')}</div>`;
+  if (S.toast) html += `<div class="toast">${S.toast}</div>`;
+  if (S.tab === 'journey') html += journey(v);
+  else if (S.tab === 'log') html += `<div class="card">${logForm(v)}</div>`;
+  else if (S.tab === 'mylog') html += `<div class="card">${logList(v, v)}</div>`;
+  else if (S.tab === 'queue') html += queue();
+  else if (S.tab === 'members') html += S.member ? memberDetail(S.member) : members();
+  html += `<div class="foot">Only you${cgl ? ', each member,' : ' and your CGL'} can see this. No one above the CGL sees any of it.</div>`;
+  document.getElementById('app').innerHTML = html;
+}
+
+// ---------- Actions ----------
+document.addEventListener('change', e => {
+  if (e.target.id === 'viewer') { S.viewer = e.target.value; S.tab = isCgl(S.viewer) ? 'queue' : 'journey'; S.member = null; S.form = null; S.toast = ''; render(); }
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const act = b.dataset.act, val = b.dataset.v, id = Number(b.dataset.id), it = ITEMS.find(i => i.id === id);
+  if (act !== 'pick-cat' && act !== 'pick-type') S.toast = '';
+  switch (act) {
+    case 'ack': S.acked[S.viewer] = true; break;
+    case 'tab': S.tab = val; S.member = null; S.form = null; S.chatFor = null; break;
+    case 'pick-cat': S.form.cat = val; S.form.type = null; break;
+    case 'pick-type': S.form.type = val; break;
+    case 'submit': {
+      const f = S.form, t = TYPES[f.type], fv = document.getElementById('fv'), date = document.getElementById('fd').value || TODAY;
+      const value = fv ? fv.value.trim() : '';
+      if (t.field && !value) { alert(`Please add: ${t.field.name}`); return; }
+      if (date > TODAY || date < CYCLE_START) { alert('Please pick a date in this cycle, up to today.'); return; }
+      const dup = t.field && itemsOf(f.for).some(i => i.type === f.type && i.value.toLowerCase() === value.toLowerCase() && ['counts', 'pending', 'chat'].includes(itemState(i)));
+      if (dup && !confirm('This is already in the log. Log it again anyway?')) return;
+      const item = logItem(f.for, f.type, value, date, S.viewer, TODAY);
+      const st = itemState(item);
+      S.toast = st === 'pending' ? `Logged. This one is waiting to share with ${PEOPLE[cglOf(f.for)].first}.`
+        : f.for !== S.viewer ? `Logged for ${PEOPLE[f.for].first}. It counts straight away.` : 'Logged. It counts toward your journey.';
+      S.form = { for: f.for, cat: null, type: null };
+      break;
+    }
+    case 'withdraw': ev(it, 'withdrawn', S.viewer, TODAY); S.toast = 'Withdrawn. You can log it again any time.'; break;
+    case 'void': {
+      const why = prompt('Removing this keeps a record that it was removed. Reason (optional):', 'Logged by mistake');
+      if (why === null) return;
+      ev(it, 'voided', S.viewer, TODAY, why || 'Logged by mistake'); S.toast = 'Removed.'; break;
+    }
+    case 'confirm': ev(it, 'confirmed', S.viewer, TODAY); S.toast = `Confirmed with ${PEOPLE[it.member].first}.`; break;
+    case 'confirm-all': queueItems().filter(i => i.member === val && itemState(i) === 'pending').forEach(i => ev(i, 'confirmed', S.viewer, TODAY)); S.toast = `Confirmed everything ${PEOPLE[val].first} shared (except items you want to chat about).`; break;
+    case 'chat-open': S.chatFor = id; break;
+    case 'chat-cancel': S.chatFor = null; break;
+    case 'chat-save': ev(it, 'chat', S.viewer, TODAY, document.getElementById('cn').value.trim() || "Let's chat about this one at CG."); S.chatFor = null; S.toast = `Saved. ${PEOPLE[it.member].first} will see your note; the item stays open until you confirm it.`; break;
+    case 'open-member': S.member = val; S.form = null; break;
+    case 'back': S.member = null; S.form = null; break;
+    case 'log-for': S.form = { for: val, cat: null, type: null }; break;
+  }
+  render();
+});
+render();
+</script>
+</body>
+</html>

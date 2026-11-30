@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>My log</h1>
+<p class="sub">Everything you’ve logged, newest first.</p>
+{% if rows.is_empty() %}
+<div class="empty"><span class="ic" aria-hidden="true">{{ crate::views::icons::SPROUT|safe }}</span><h2>Your first step starts here</h2><p>Log a PnP, a verse or your giving. Everything you log shows up in this list.</p><a class="btn" href="/log"><span class="ic" aria-hidden="true">{{ crate::views::icons::LOG|safe }}</span>Log something</a></div>
+{% else %}
+<div class="card">
+{% for r in rows %}
+<div class="row"><div>
+  <div class="what">{{ r.what }}</div>
+  <div class="meta-row"><span class="meta-area">{{ r.area }}</span><span class="meta">{{ r.meta }}</span></div>
+  {% if let Some(n) = r.note %}<div class="note">{{ n }}</div>{% endif %}
+  {% if let Some(t) = r.reflection %}<div class="reflection"><span class="ic" aria-hidden="true">{% if r.reflection_shared %}{{ crate::views::icons::MEMBERS|safe }}{% else %}{{ crate::views::icons::LOCK|safe }}{% endif %}</span><span>{{ t }}{% if r.reflection_shared %} <span class="muted">· shared with your CG</span>{% endif %}</span></div>{% endif %}
+  {% if r.can_delete %}<form method="post" action="/items/{{ r.id }}/delete"><input type="hidden" name="back" value="/mylog"><button class="linkbtn danger"><span class="ic" aria-hidden="true">{{ crate::views::icons::DELETE|safe }}</span>Delete</button></form>{% endif %}
+</div><span class="chip {{ r.chip_class }}">{{ r.chip }}</span></div>
+{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

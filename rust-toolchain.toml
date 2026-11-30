@@ -1,0 +1,5 @@
+# worker 0.8 needs Rust 1.91+. Pinned so every machine builds with the same compiler.
+[toolchain]
+channel = "1.91"
+targets = ["wasm32-unknown-unknown"]
+components = ["rustfmt", "clippy"]
