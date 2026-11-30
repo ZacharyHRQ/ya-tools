@@ -50,6 +50,19 @@ HTML. Pure business rules live in `crates/journey-core` (no Worker deps).
 - Test: `cargo test -p journey-core && tests/smoke.sh`
 - Lint / typecheck: `cargo fmt --check && cargo clippy --all-targets -- -D warnings`
 
+## UI skills
+
+When writing or changing HTML, CSS or client-side JS (`crates/web/templates/`,
+`crates/web/static/`), use these skills:
+
+- `modern-web-guidance` (Google Chrome's plugin, enabled in `.claude/settings.json`):
+  search it **before** building a UI pattern (dialog, tabs, card grid, forms,
+  dark mode, motion, a11y, performance) and follow the retrieved guide. Its
+  examples are vanilla HTML/CSS/JS, which fits our server-rendered `askama` pages.
+  Its `chrome-extensions` skill doesn't apply here.
+- `pastoral-tone`: every label, empty state and chart caption.
+- `privacy-rbac`: anything that shows another person's data.
+
 ## Glossary
 
 - **YA / BA** – Young Adults / Brighton Adult. The app guides people through YA into BA.

@@ -1,0 +1,70 @@
+# PR-Agent settings for ya-tools.
+# REVIEW.md is the review contract; this file makes the automated /review run
+# the same four passes in the same order and severity scale.
+#
+# Run it locally with `scripts/pr-review.sh` (writes review.md). The local git
+# provider does not auto-load this file, so the script passes it explicitly via
+# --extra_config_url. It also applies to hosted PRs if PR-Agent is ever wired up
+# as a GitHub Action.
+
+[config]
+language = "en-US"
+# Judge the diff against the project's own rules, not generic taste.
+repo_context_files = ["CLAUDE.md", "REVIEW.md", "docs/product-brief.md"]
+repo_context_max_lines = 600
+
+[pr_reviewer]
+require_security_review = true
+require_tests_review = true
+require_score_review = false
+require_estimate_effort_to_review = false
+require_ticket_analysis_review = false
+num_max_findings = 8
+extra_instructions = """
+This is a discipleship tracker for a church's Young Adults: Rust on Cloudflare
+Workers (workers-rs), D1 (SQLite), askama server-rendered HTML. Pure business
+rules live in crates/journey-core. Review the diff in this order and label each
+finding with the pass it came from.
+
+Pass 1 - Privacy & authorization (highest priority). Can any endpoint, query,
+or export return another member's data to a member? Can a CGL read or edit
+members outside their assigned CG? Is authorization enforced server-side (not
+just hidden in the UI), with a test proving denial? Are passwords hashed; are
+credentials or personal data absent from logs and diffs?
+
+Pass 2 - Scoring correctness. Do unverified milestones count toward anything?
+They must not. Is pro-rating computed from join date and cycle dates stored as
+data? Are points, stages and percentages derived from the append-only activity
+and verification log rather than a mutable "current score"? Are categories,
+stages, verses and cycle dates data rather than hard-coded? Are strength /
+area-to-improve tie-breaks deterministic? Does every write record entered_by?
+
+Pass 3 - Pastoral tone. Flag any ranking, leaderboard, comparison between
+members, or "measure of faith" language. Copy must be encouraging, e.g. "areas
+to grow", never "failing". This app is a tool for discipleship, not a
+competition.
+
+Pass 4 - General bugs. Logic errors, unhandled states (empty CG, new member
+with no data), date/timezone issues, D1 migration or Worker-runtime pitfalls
+(no std::time::SystemTime, no filesystem, wasm size).
+
+Severity, and nothing else: Critical (data leak across members/CGs, auth
+bypass, wrong scores shown), Major (spec mismatch, missing test for a
+requirement, tone violation in the UI), Minor (edge case, unclear naming),
+Nit (style - at most 3).
+
+Do not comment on formatting: cargo fmt and clippy handle that. Findings inform
+the code owner; they never approve or block the PR on their own.
+"""
+
+[pr_description]
+enable_semantic_files_types = true
+collapsible_file_list = "adaptive"
+
+[pr_code_suggestions]
+committable_code_suggestions = false
+extra_instructions = """
+Suggestions must respect the architectural rules in CLAUDE.md: nothing that
+stores a mutable current score, nothing that moves authorization to the UI, and
+no hard-coded categories, stages or cycle dates.
+"""

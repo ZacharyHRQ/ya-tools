@@ -23,3 +23,8 @@ target/
 
 # worker build output
 crates/web/build/
+
+# PR-Agent local review: venv and its output files
+.pr-agent-venv/
+review.md
+description.md

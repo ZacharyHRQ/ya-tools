@@ -29,6 +29,8 @@ code + tests → PR
 | 011 | Reflections: private or shared with the CG (defaults to shared 2026-11-27) | building (deployed to dev; needs pastor sign-off) | 004 |
 | 012 | Member goals (month and year) | building (deployed to dev) | 004 |
 | 013 | CG trend over time (CGL only, no individuals; rolling 6-month window) | building (deployed to dev; pastor still to answer Q7) | 008 |
+| 015 | Library: milestone stages, memory verses, books to read (Library tab replaces Quiz) | intent: accepted 2026-11-30 (follow `Milestone Library.docx`; domain doc updated) | 002 |
+| 016 | Per-year counting for Giving, Prayer and Equipping (calendar year; Giving averages band values) | intent: accepted 2026-11-30 | 002, 015 |
 
 Status values: `intent: draft` → `intent: accepted` → `spec: draft` →
 `spec: accepted` → `plan: approved` → `building` → `in review` → `done`.

@@ -3,6 +3,10 @@
 Claude's PR review runs these passes in order. Findings inform the code owner;
 they never approve or block on their own.
 
+The same four passes also drive the automated PR-Agent review
+(`scripts/pr-review.sh` + `.pr_agent.toml`). Its comments carry the same
+severity labels and the same "inform, never block" rule.
+
 ## Pass 1 – Privacy & authorization (highest priority)
 
 - Can any endpoint, query, or export return another member's data to a member?
