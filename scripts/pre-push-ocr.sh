@@ -11,7 +11,9 @@
 # Knobs (environment):
 #   OCR_FAIL_ON=critical|high|medium|low|none   severity that blocks (default critical)
 #   OCR_EFFORT=low|medium|high                  review depth (default low)
-#   OCR_TIMEOUT_MIN=<n>                         wall-clock cap in minutes (default 8)
+#   OCR_TIMEOUT_MIN=<n>                         total time budget in minutes (default 30)
+#   OCR_CONCURRENCY=<n>                         parallel review tasks (default 4)
+#   OCR_MAX_TOKENS=<n>                          token budget for the run (default 0 = unlimited)
 #   OCR_STRICT=1                                block when the review itself fails
 #   OCR_SKIP=1                                  skip the review
 #   OCR_EXCLUDE=...                             comma-separated gitignore-style excludes
@@ -23,10 +25,26 @@ cd "$(git rev-parse --show-toplevel)"
 ZERO="0000000000000000000000000000000000000000"
 FAIL_ON="${OCR_FAIL_ON:-critical}"
 EFFORT="${OCR_EFFORT:-low}"
-TIMEOUT_MIN="${OCR_TIMEOUT_MIN:-8}"
+TIMEOUT_MIN="${OCR_TIMEOUT_MIN:-30}"
+CONCURRENCY="${OCR_CONCURRENCY:-4}"
+MAX_TOKENS="${OCR_MAX_TOKENS:-0}"
+
 EXCLUDES="${OCR_EXCLUDE:-target/**,**/node_modules/**,**/dist/**,.pr-agent-venv/**,**/*.lock}"
 
 say() { printf 'ocr: %s\n' "$*" >&2; }
+
+# Numeric knobs: fall back to defaults instead of dying under `set -e`.
+int_env() { # int_env <name> <value> <default>
+  case "$2" in
+    ''|*[!0-9]*) say "ignoring non-numeric $1='$2' — using $3"; echo "$3" ;;
+    *) echo "$2" ;;
+  esac
+}
+TIMEOUT_MIN=$(int_env OCR_TIMEOUT_MIN "$TIMEOUT_MIN" 30)
+CONCURRENCY=$(int_env OCR_CONCURRENCY "$CONCURRENCY" 4)
+MAX_TOKENS=$(int_env OCR_MAX_TOKENS "$MAX_TOKENS" 0)
+[ "$TIMEOUT_MIN" -gt 0 ] || TIMEOUT_MIN=30
+[ "$CONCURRENCY" -gt 0 ] || CONCURRENCY=4
 
 if [ "${OCR_SKIP:-0}" != "0" ]; then
   say "review skipped (OCR_SKIP is set)"
@@ -44,6 +62,7 @@ while [ $# -gt 0 ]; do
     --base) BASE_ARG="${2:-}"; shift 2 ;;
     --head) HEAD_ARG="${2:-}"; shift 2 ;;
     -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -*) say "unknown option: $1"; exit 2 ;;
     *) shift ;; # git passes <remote-name> <remote-url> as the first two args
   esac
 done
@@ -91,15 +110,25 @@ for r in "${ranges[@]}"; do
 
   files=$(git diff --name-only "$base" "$head" 2>/dev/null | wc -l | tr -d ' ')
   say "$label: $count commit(s), $files file(s) · effort=$EFFORT · blocks on $FAIL_ON"
+  if [ "$files" -gt 40 ]; then
+    say "$label: large range — this can take a while; ctrl-c or 'git push --no-verify' to skip"
+  fi
 
   idx=$((idx + 1))
   out="$tmpdir/review-$idx.json"
 
-  if ! ocr review --from "$base" --to "$head" \
-        --format json --output "$out" \
-        --effort "$EFFORT" --exclude "$EXCLUDES" \
-        --timeout "$TIMEOUT_MIN" --audience human; then
-    say "$label: review failed — try 'ocr llm test' to check the provider"
+  args=(review --from "$base" --to "$head"
+        --format json --output "$out"
+        --effort "$EFFORT" --exclude "$EXCLUDES"
+        --concurrency "$CONCURRENCY"
+        --timeout "$TIMEOUT_MIN" --audience human)
+  if [ "$MAX_TOKENS" -gt 0 ]; then
+    args+=(--max-tokens-budget "$MAX_TOKENS")
+  fi
+
+  if ! ocr "${args[@]}"; then
+    say "$label: review failed — try 'ocr llm test' to check the provider,"
+    say "$label: or rerun with OCR_TIMEOUT_MIN=$((TIMEOUT_MIN * 2)) OCR_MAX_TOKENS=0"
     if [ "${OCR_STRICT:-0}" = "1" ]; then block=1; fi
     continue
   fi
@@ -113,7 +142,9 @@ for r in "${ranges[@]}"; do
 done
 
 if [ ${#jsons[@]} -eq 0 ]; then
-  [ "$block" -eq 0 ] && say "no review results — allowing push"
+  if [ "$block" -eq 0 ]; then
+    say "no review results — allowing push"
+  fi
   exit "$block"
 fi
 
