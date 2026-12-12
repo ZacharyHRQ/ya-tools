@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<p><a href="/library">Back to the stages</a></p>
+<span class="stage-pill">Stage {{ stage.n }}</span>
+<h1 class="lib-title">{{ stage.name }}</h1>
+<p class="sub">{{ stage.line }}</p>
+<section class="card" aria-labelledby="expect-h">
+  <h2 id="expect-h" class="lib-h">What to expect</h2>
+  <dl class="expect">
+  {% for (area, text) in areas %}<div><dt>{{ area }}</dt><dd>{{ text }}</dd></div>{% endfor %}
+  </dl>
+</section>
+<nav class="lib-pager" aria-label="Other stages">
+  {% if let Some(p) = prev %}<a class="btn ghost small" href="/library/stages/{{ p }}">Stage {{ p }}</a>{% else %}<span></span>{% endif %}
+  {% if let Some(n) = next %}<a class="btn ghost small" href="/library/stages/{{ n }}">Stage {{ n }}</a>{% endif %}
+</nav>
+{% endblock %}

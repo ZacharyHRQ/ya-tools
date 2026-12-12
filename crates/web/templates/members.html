@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="page-head"><h1>Members</h1><a class="btn small ghost" href="/guide"><span class="ic" aria-hidden="true">{{ crate::views::icons::GUIDE|safe }}</span>Guide &amp; rubrics</a></div>
+<div class="page-head"><h1>Members</h1><a class="btn small ghost" href="/guide"><span class="ic" aria-hidden="true">{{ crate::views::icons::GUIDE|safe }}</span>Guide</a></div>
 <p class="sub">Sorted by name. “Last updated” is the last time anything was logged.</p>
 {% if members.is_empty() %}
 <div class="empty"><span class="ic" aria-hidden="true">{{ crate::views::icons::MEMBERS|safe }}</span><h2>No members yet</h2><p>Members show up here once they’re added to your CG.</p></div>
 {% endif %}
 <div class="stagger">
 {% for m in members %}
-<a class="card" href="{{ m.href }}"><div class="card-h"><span>{{ m.name }}</span><span class="muted" aria-hidden="true">›</span></div><div class="meta">{% if !m.overall.is_empty() %}{{ m.overall }} · {% endif %}{{ m.last_updated }}</div></a>
+<a class="card" href="{{ m.href }}"><div class="card-h"><span class="name">{{ m.name }}</span><span class="muted" aria-hidden="true">›</span></div><div class="meta">{% if !m.overall.is_empty() %}{{ m.overall }} · {% endif %}{{ m.last_updated }}</div></a>
 {% endfor %}
 </div>
 {% if !areas.is_empty() %}

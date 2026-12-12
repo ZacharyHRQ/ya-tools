@@ -49,7 +49,7 @@ fn staged_area_lists_members_by_stage_with_the_mean() {
         ("priya", "gw_event", "", d),
     ]);
     let cg = [member("daniel"), member("priya"), member("marcus")];
-    match group_area(&cat, "goodworks", &cg, &log) {
+    match group_area(&cat, "goodworks", &cg, &log, Basis::Year(2026)) {
         Some(GroupArea::Stages {
             by_stage,
             mean,
@@ -57,8 +57,8 @@ fn staged_area_lists_members_by_stage_with_the_mean() {
         }) => {
             assert_eq!(by_stage[0], ["marcus"]);
             assert_eq!(by_stage[1], ["priya"]);
-            assert_eq!(by_stage[3], ["daniel"], "2 events meet stages 1–3");
-            assert!((mean - 4.0 / 3.0).abs() < 1e-9);
+            assert_eq!(by_stage[2], ["daniel"], "2 events meet stages 1–2");
+            assert!((mean - 3.0 / 3.0).abs() < 1e-9);
             assert_eq!(defined, 4);
         }
         other => panic!("{other:?}"),
@@ -95,7 +95,7 @@ label = "Lesson"
 "#,
     )
     .unwrap();
-    match group_area(&cat, "equipping", &[member("daniel")], &[]) {
+    match group_area(&cat, "equipping", &[member("daniel")], &[], Basis::Year(2026)) {
         Some(GroupArea::Stages { defined, by_stage, .. }) => {
             assert_eq!(defined, 2);
             assert_eq!(by_stage[0], ["daniel"]);
@@ -105,32 +105,37 @@ label = "Lesson"
 }
 
 #[test]
-fn earlier_entries_place_members_in_group_stage() {
+fn per_year_areas_count_this_year_and_carry_last_years_stage() {
     let cat = seed();
     let log = items(&[
         ("daniel", "lesson", "x", date!(2025 - 08 - 01)),
+        ("daniel", "lesson", "x", date!(2025 - 08 - 08)),
+        ("daniel", "lesson", "x", date!(2025 - 08 - 15)),
         ("daniel", "lesson", "x", date!(2026 - 09 - 01)),
-        ("daniel", "lesson", "x", date!(2026 - 10 - 01)),
     ]);
-    match group_area(&cat, "equipping", &[member("daniel")], &log) {
-        Some(GroupArea::Stages { by_stage, .. }) => assert_eq!(by_stage[2], ["daniel"]),
+    match group_area(&cat, "equipping", &[member("daniel")], &log, Basis::Year(2026)) {
+        Some(GroupArea::Stages { by_stage, .. }) => assert_eq!(by_stage[1], ["daniel"], "one lesson this year"),
+        other => panic!("{other:?}"),
+    }
+    match group_area(&cat, "equipping", &[member("daniel")], &log, Basis::Carried(2026)) {
+        Some(GroupArea::Stages { by_stage, .. }) => assert_eq!(by_stage[2], ["daniel"], "last year's 3 lessons"),
         other => panic!("{other:?}"),
     }
 }
 
 #[test]
-fn membership_splits_into_yes_and_not_yet() {
+fn membership_is_staged_with_everyone_at_stage_one_or_more() {
     let cat = seed();
     let log = items(&[("priya", "baptised", "", date!(2026 - 04 - 05))]);
     let cg = [member("daniel"), member("priya")];
-    assert_eq!(
-        group_area(&cat, "membership", &cg, &log),
-        Some(GroupArea::YesNo {
-            yes_label: "Baptised".into(),
-            yes: vec!["priya".into()],
-            no: vec!["daniel".into()],
-        })
-    );
+    match group_area(&cat, "membership", &cg, &log, Basis::Year(2026)) {
+        Some(GroupArea::Stages { by_stage, .. }) => {
+            assert!(by_stage[0].is_empty(), "stage 1 has no requirement");
+            assert_eq!(by_stage[1], ["daniel"]);
+            assert_eq!(by_stage[4], ["priya"]);
+        }
+        other => panic!("{other:?}"),
+    }
 }
 
 #[test]
@@ -154,7 +159,7 @@ label = "Attended PnP"
         ("priya", "pnp", "", date!(2026 - 05 - 05)),
     ]);
     let cg = [member("daniel"), member("priya")];
-    match group_area(&cat, "prayer", &cg, &log) {
+    match group_area(&cat, "prayer", &cg, &log, Basis::Year(2026)) {
         Some(GroupArea::Numbers { values, .. }) => {
             assert_eq!(values, [("daniel".to_string(), 0), ("priya".to_string(), 2)]);
         }
@@ -166,7 +171,7 @@ label = "Attended PnP"
 fn only_each_members_own_items_count() {
     let cat = seed();
     let log = items(&[("priya", "invite", "", date!(2026 - 04 - 05))]);
-    match group_area(&cat, "evangelism", &[member("daniel")], &log) {
+    match group_area(&cat, "evangelism", &[member("daniel")], &log, Basis::Year(2026)) {
         Some(GroupArea::Stages { by_stage, .. }) => assert_eq!(by_stage[0], ["daniel"]),
         other => panic!("{other:?}"),
     }
@@ -175,8 +180,11 @@ fn only_each_members_own_items_count() {
 #[test]
 fn empty_cg_or_unknown_area_is_none() {
     let cat = seed();
-    assert_eq!(group_area(&cat, "word", &[], &[]), None);
-    assert_eq!(group_area(&cat, "nope", &[member("daniel")], &[]), None);
+    assert_eq!(group_area(&cat, "word", &[], &[], Basis::Year(2026)), None);
+    assert_eq!(
+        group_area(&cat, "nope", &[member("daniel")], &[], Basis::Year(2026)),
+        None
+    );
 }
 
 // ------------------------------------------------------------------ design 007
@@ -184,7 +192,7 @@ fn empty_cg_or_unknown_area_is_none() {
 fn views_for(cat: &Catalogue, items: &[Item]) -> Vec<(String, AreaView)> {
     cat.areas
         .iter()
-        .map(|a| (a.id.clone(), area_view(cat, &a.id, items).unwrap()))
+        .map(|a| (a.id.clone(), area_view(cat, &a.id, items, Basis::Year(2026)).unwrap()))
         .collect()
 }
 
@@ -194,7 +202,7 @@ fn overall_stage_is_the_lowest_staged_area() {
     let d = date!(2026 - 05 - 01);
     assert_eq!(overall_stage(&cat, &views_for(&cat, &[])), Some(0));
 
-    // Stage 1 in every shared staged category; Membership (yes/no) and member-only Giving don't cap it.
+    // Stage 1 in every shared staged category; Membership (in_overall = false) and member-only Giving don't cap it.
     let log = items(&[
         ("daniel", "gospel", "Mark", d),
         ("daniel", "verse", "a 1:1", d),
@@ -209,6 +217,18 @@ fn overall_stage_is_the_lowest_staged_area() {
         ("daniel", "invite", "", d),
     ]);
     assert_eq!(overall_stage(&cat, &views_for(&cat, &log)), Some(1));
+}
+
+#[test]
+fn baptism_never_holds_overall_stage_back_or_lifts_it() {
+    let cat = seed();
+    let d = date!(2026 - 05 - 01);
+    let mut entries = vec![("daniel", "invite", "", d)];
+    let before = overall_stage(&cat, &views_for(&cat, &items(&entries)));
+    entries.push(("daniel", "baptised", "", d));
+    let after = overall_stage(&cat, &views_for(&cat, &items(&entries)));
+    assert_eq!(before, Some(0));
+    assert_eq!(after, Some(0), "Membership is out of overall stage");
 }
 
 #[test]
@@ -285,23 +305,18 @@ fn stages(mean: f64, defined: usize) -> GroupArea {
 
 #[test]
 fn focus_picks_strongest_and_thinnest_areas() {
+    let cat = seed();
     let groups = vec![
         ("word".to_string(), stages(2.0, 4)),
-        (
-            "membership".to_string(),
-            GroupArea::YesNo {
-                yes_label: "Baptised".into(),
-                yes: vec![],
-                no: vec![],
-            },
-        ),
+        // Membership is out of the focus even at the top (in_overall = false).
+        ("membership".to_string(), stages(4.0, 4)),
         ("serving".to_string(), stages(0.5, 4)),
         ("equipping".to_string(), stages(1.5, 2)), // 75% of its defined stages
         ("missions".to_string(), stages(0.0, 4)),
         ("goodworks".to_string(), stages(1.0, 4)),
     ];
     assert_eq!(
-        cg_focus(&groups, 5),
+        cg_focus(&cat, &groups, 5),
         Some(CgFocus {
             growing: vec!["equipping".into(), "word".into()],
             room: vec!["missions".into(), "serving".into()],
@@ -311,14 +326,15 @@ fn focus_picks_strongest_and_thinnest_areas() {
 
 #[test]
 fn no_focus_for_a_small_cg_or_when_everything_is_level() {
+    let cat = seed();
     let groups = vec![
         ("word".to_string(), stages(2.0, 4)),
         ("serving".to_string(), stages(0.0, 4)),
     ];
-    assert_eq!(cg_focus(&groups, FOCUS_MIN_MEMBERS - 1), None);
+    assert_eq!(cg_focus(&cat, &groups, FOCUS_MIN_MEMBERS - 1), None);
     let level = vec![
         ("word".to_string(), stages(0.0, 4)),
         ("serving".to_string(), stages(0.0, 4)),
     ];
-    assert_eq!(cg_focus(&level, 6), None);
+    assert_eq!(cg_focus(&cat, &level, 6), None);
 }

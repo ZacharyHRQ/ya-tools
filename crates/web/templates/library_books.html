@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Books to read</h1>
+<p class="sub">Growing in Word starts with the Gospels.</p>
+{% include "_library_nav.html" %}
+<section class="card">
+  <h2 class="lib-h">The Gospels</h2>
+  <ul class="pill-list">{% for g in gospels %}<li>{{ g }}</li>{% endfor %}</ul>
+</section>
+<section class="card">
+  <h2 class="lib-h">The Library list</h2>
+  {% if let Some(n) = note %}<p class="muted">{{ n }}</p>{% endif %}
+  <ul class="pill-list">{% for b in books %}<li>{{ b }}</li>{% endfor %}</ul>
+</section>
+<p><a class="btn ghost wide" href="/log?type=book">Log a book you’ve read</a></p>
+{% endblock %}

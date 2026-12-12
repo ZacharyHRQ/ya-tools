@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block content %}
 {% if let Some(back) = back_href %}<p><a href="{{ back }}">Back</a></p>{% endif %}
-<div class="page-head"><h1>{{ heading }}</h1><a class="btn small ghost" href="/guide"><span class="ic" aria-hidden="true">{{ crate::views::icons::GUIDE|safe }}</span>Guide &amp; rubrics</a></div>
+<div class="page-head"><h1>{{ heading }}</h1><a class="btn small ghost" href="/guide"><span class="ic" aria-hidden="true">{{ crate::views::icons::GUIDE|safe }}</span>Guide</a></div>
 <p class="sub">{{ subtitle }}</p>
 {% if !road.is_empty() %}<section class="overall" aria-label="Overall stage">
-  <div class="card-h"><h2>Overall stage</h2><a href="/guide#rubrics">View rubrics</a></div>
+  <div class="card-h"><h2>Overall stage</h2><a href="/library">What each stage means</a></div>
   {% if let Some(ov) = overall_summary %}
   <div class="stage-now{% if ov.started %} started{% endif %}">
     <span class="stage-pill">{{ ov.badge }}</span>

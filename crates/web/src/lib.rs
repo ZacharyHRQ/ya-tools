@@ -13,10 +13,10 @@ use std::sync::OnceLock;
 
 use askama::Template;
 use journey_core::{
-    Action, ActivityType, Actor, AreaView, Catalogue, CgFocus, Display, Event, EventKind, FOCUS_MIN_MEMBERS, Field,
-    Goal, GoalEvent, GoalEventKind, GoalState, GroupArea, GroupMember, Horizon, Item, ItemState, Role, SEED_CATALOGUE,
-    Scope, Source, TrendMonth, YearMonth, area_view, can, cg_focus, cg_trend, confirm_all_candidates, group_area,
-    last_updated, member_insights, moved_up, overall_stage, replay, replay_goals,
+    Action, ActivityType, Actor, AreaView, Basis, Catalogue, CgFocus, Event, EventKind, FOCUS_MIN_MEMBERS, Field, Goal,
+    GoalEvent, GoalEventKind, GoalState, GroupArea, GroupMember, Horizon, Item, ItemState, Role, SEED_CATALOGUE, Scope,
+    Source, TrendMonth, Window, YearMonth, active_years, area_view, can, cg_focus, cg_trend, confirm_all_candidates,
+    group_area, last_updated, member_insights, moved_up, overall_stage, replay, replay_goals,
 };
 use time::{Date, OffsetDateTime, UtcOffset};
 use worker::{Env, Headers, Method, Request, Response, Result, console_error, console_log, event};
@@ -146,6 +146,10 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
         (Method::Get, ["journey"]) => app.journey(&app.me.id.clone(), flash).await,
         (Method::Get, ["mylog"]) => app.my_log(flash).await,
         (Method::Get, ["quiz"]) => app.quiz().await,
+        (Method::Get, ["library"]) => app.library(),
+        (Method::Get, ["library", "stages", n]) => app.library_stage(n),
+        (Method::Get, ["library", "verses"]) => app.library_verses(),
+        (Method::Get, ["library", "books"]) => app.library_books(),
         (Method::Get, ["checkin"]) => app.checkin_form(flash),
         (Method::Post, ["checkin"]) => {
             let form = req.form_data().await?;
@@ -211,7 +215,7 @@ fn overall_label(stage: Option<u8>) -> String {
     match stage {
         None => String::new(),
         Some(0) => "Overall: first step ahead".into(),
-        Some(s) => format!("Overall: Stage {s} · {}", STAGE_NAMES[s as usize - 1]),
+        Some(s) => format!("Overall: Stage {s} · {}", stage_name(s as usize)),
     }
 }
 /// The earliest date a lifetime milestone (not per cycle) may be logged with.
@@ -279,7 +283,7 @@ impl App {
                 ("My journey", "/", icons::JOURNEY),
                 ("Log", "/log", icons::LOG),
                 ("My log", "/mylog", icons::MY_LOG),
-                ("Quiz", "/quiz", icons::QUIZ),
+                ("Library", "/library", icons::LIBRARY),
                 ("Our CG", "/cg", icons::MEMBERS),
             ],
             Role::Cgl => &[
@@ -287,7 +291,7 @@ impl App {
                 ("Members", "/members", icons::MEMBERS),
                 ("My journey", "/journey", icons::JOURNEY),
                 ("My log", "/mylog", icons::MY_LOG),
-                ("Quiz", "/quiz", icons::QUIZ),
+                ("Library", "/library", icons::LIBRARY),
                 ("Our CG", "/cg", icons::SPROUT),
             ],
         };
@@ -313,41 +317,95 @@ impl App {
         if first_visit {
             chrome.tabs.clear();
         }
-        let rubrics = self
-            .cat
-            .areas
-            .iter()
-            .map(|a| {
-                let verse_ref = a
-                    .verse
-                    .as_deref()
-                    .and_then(|v| v.split_once(" — ").map(|(_, r)| r.to_string()))
-                    .unwrap_or_default();
-                let (stages, summary) = match &a.display {
-                    Display::Stages => (
-                        a.stages
-                            .iter()
-                            .enumerate()
-                            .map(|(i, s)| (i as u8 + 1, s.next_step.clone()))
-                            .collect(),
-                        None,
-                    ),
-                    Display::YesNo { yes, .. } => (Vec::new(), Some(format!("Yes / No: {yes}"))),
-                    Display::Count { label, .. } => (Vec::new(), Some(format!("Count: {label}"))),
-                };
-                RubricCategory {
-                    name: a.name.clone(),
-                    verse_ref,
-                    stages,
-                    summary,
-                    note: a.note.clone(),
-                }
-            })
-            .collect();
         html(GuidePage {
             chrome,
             first_visit,
-            rubrics,
+            stages: self.cat.stages.iter().map(|s| s.name.clone()).collect(),
+            area_count: self.cat.areas.len(),
+        })
+    }
+
+    /// Design 015: the Library's four stage cards.
+    fn library(&self) -> Result<Response> {
+        html(LibraryPage {
+            chrome: self.chrome("Library", None, "/library"),
+            nav: library_nav("/library"),
+            stages: self.stage_cards(),
+        })
+    }
+
+    fn stage_cards(&self) -> Vec<StageCard> {
+        self.cat
+            .stages
+            .iter()
+            .enumerate()
+            .map(|(i, s)| StageCard {
+                n: i as u8 + 1,
+                name: s.name.clone(),
+                line: s.line.clone(),
+            })
+            .collect()
+    }
+
+    /// Design 015: one stage across every staged area, in catalogue order.
+    fn library_stage(&self, n: &str) -> Result<Response> {
+        let Some(n) = n
+            .parse::<u8>()
+            .ok()
+            .filter(|n| (1..=self.cat.stages.len() as u8).contains(n))
+        else {
+            return not_found();
+        };
+        let Some(stage) = self.stage_cards().into_iter().nth(n as usize - 1) else {
+            return not_found();
+        };
+        let areas = self
+            .cat
+            .areas
+            .iter()
+            .filter_map(|a| {
+                let s = a.stages.get(n as usize - 1)?;
+                Some((a.name.clone(), s.expect.clone().unwrap_or_else(|| s.next_step.clone())))
+            })
+            .collect();
+        html(LibraryStagePage {
+            chrome: self.chrome(&format!("Stage {n} · {}", stage.name), None, "/library"),
+            stage,
+            areas,
+            prev: (n > 1).then(|| n - 1),
+            next: (n < self.cat.stages.len() as u8).then(|| n + 1),
+        })
+    }
+
+    fn library_verses(&self) -> Result<Response> {
+        html(LibraryVersesPage {
+            chrome: self.chrome("Memory verses", None, "/library"),
+            nav: library_nav("/library/verses"),
+            verses: self
+                .cat
+                .library_verses
+                .iter()
+                .map(|v| VerseRow {
+                    label: v.label.clone(),
+                    reference: v.reference.clone(),
+                    text: v.text.clone(),
+                })
+                .collect(),
+        })
+    }
+
+    /// The Books page lists the `gospel` and `book` pick options, so the list exists once.
+    fn library_books(&self) -> Result<Response> {
+        let options = |id: &str| match self.cat.activity_type(id).and_then(|t| t.field.as_ref()) {
+            Some(Field::Pick { options, .. }) => options.clone(),
+            _ => Vec::new(),
+        };
+        html(LibraryBooksPage {
+            chrome: self.chrome("Books to read", None, "/library"),
+            nav: library_nav("/library/books"),
+            gospels: options("gospel"),
+            note: self.cat.library.books_note.clone(),
+            books: options("book"),
         })
     }
 
@@ -378,7 +436,8 @@ impl App {
             })
             .collect();
         html(QuizPage {
-            chrome: self.chrome("Verse quiz", None, "/quiz"),
+            chrome: self.chrome("Verse quiz", None, "/library"),
+            nav: library_nav("/quiz"),
             verses,
             my_verses,
         })
@@ -458,9 +517,9 @@ impl App {
                 waiting,
                 log_actions,
             };
-            if let Some(view) = area_view(self.cat, &area.id, &items) {
+            if let Some(view) = area_view(self.cat, &area.id, &items, self.this_year()) {
                 views.push((area.id.clone(), view.clone()));
-                cards.push(card(head, view));
+                cards.push(card(head, view, self.today.year()));
             }
         }
         // Design 012: the viewer's own current goals. Goals are private to the member.
@@ -476,15 +535,17 @@ impl App {
         } else {
             None
         };
-        let overall = overall_stage(self.cat, &views);
+        // Domain §6: summaries carry last year's per-year stages, so 1 January never lowers them.
+        let carried = self.member_views(&items, self.carried());
+        let overall = overall_stage(self.cat, &carried);
         let overall_summary = overall.map(|ov| {
             let mut total = 0usize;
             let mut ready = 0usize;
-            for (area_id, view) in &views {
+            for (area_id, view) in &carried {
                 let Some(area) = self.cat.area(area_id) else {
                     continue;
                 };
-                if self.cat.is_member_only(area) {
+                if self.cat.is_member_only(area) || !area.in_overall {
                     continue;
                 }
                 let AreaView::Stages { stage, .. } = view else {
@@ -502,7 +563,7 @@ impl App {
                 headline: if ov == 0 {
                     "Before Stage 1".to_string()
                 } else {
-                    STAGE_NAMES[(ov - 1) as usize].to_string()
+                    stage_name(ov as usize).to_string()
                 },
                 progress: if ov == 4 {
                     format!("All {total} categories at Stage 4")
@@ -601,15 +662,16 @@ impl App {
         let (events, joined) = (events?, joined?);
         let items = replay(&events);
         let cg = self.group_members(&self.led, &joined);
-        let groups = self.group_areas(&cg, &items);
-        let focus = cg_focus(&groups, cg.len()).map(|f| self.focus_lines(&f));
+        let groups = self.group_areas(&cg, &items, self.this_year());
+        let focus =
+            cg_focus(self.cat, &self.group_areas(&cg, &items, self.carried()), cg.len()).map(|f| self.focus_lines(&f));
         let trend = self.trend(&cg, &events);
         let members = self
             .led
             .iter()
             .map(|person| {
                 let own: Vec<Item> = items.iter().filter(|i| i.subject_id == person.id).cloned().collect();
-                let overall = overall_stage(self.cat, &self.member_views(&own));
+                let overall = overall_stage(self.cat, &self.member_views(&own, self.carried()));
                 let last = last_updated(&events, &person.id).map(|t| fmt_date(self.local_date(t)));
                 MemberRow {
                     href: format!("/members/{}", person.id),
@@ -712,22 +774,32 @@ impl App {
     }
 
     /// Every shared category's spread across `members`, in catalogue order.
-    fn group_areas(&self, members: &[GroupMember], items: &[Item]) -> Vec<(String, GroupArea)> {
+    fn group_areas(&self, members: &[GroupMember], items: &[Item], basis: Basis) -> Vec<(String, GroupArea)> {
         self.cat
             .areas
             .iter()
             .filter(|a| !self.cat.is_member_only(a))
-            .filter_map(|a| Some((a.id.clone(), group_area(self.cat, &a.id, members, items)?)))
+            .filter_map(|a| Some((a.id.clone(), group_area(self.cat, &a.id, members, items, basis)?)))
             .collect()
     }
 
     /// One member's view of every category. `items` must be theirs only.
-    fn member_views(&self, items: &[Item]) -> Vec<(String, AreaView)> {
+    fn member_views(&self, items: &[Item], basis: Basis) -> Vec<(String, AreaView)> {
         self.cat
             .areas
             .iter()
-            .filter_map(|a| Some((a.id.clone(), area_view(self.cat, &a.id, items)?)))
+            .filter_map(|a| Some((a.id.clone(), area_view(self.cat, &a.id, items, basis)?)))
             .collect()
+    }
+
+    /// Domain §6: what area cards show (this calendar year for per-year areas).
+    fn this_year(&self) -> Basis {
+        Basis::Year(self.today.year())
+    }
+
+    /// Domain §6: what summaries use (the higher of this and last year).
+    fn carried(&self) -> Basis {
+        Basis::Carried(self.today.year())
     }
 
     /// Design 007: "Growing together in …" / "Room to grow together in …".
@@ -761,8 +833,8 @@ impl App {
         let (events, joined) = futures::join!(self.store.events_for(&ids), self.store.joined_on_many(&ids));
         let items = replay(&events?);
         let cg = self.group_members(&mates, &joined?);
-        let groups = self.group_areas(&cg, &items);
-        Ok(cg_focus(&groups, cg.len()).map(|f| self.focus_lines(&f)))
+        let groups = self.group_areas(&cg, &items, self.carried());
+        Ok(cg_focus(self.cat, &groups, cg.len()).map(|f| self.focus_lines(&f)))
     }
 
     /// Design 008: the CGL's own CG, area by area. Only members this CGL leads
@@ -791,7 +863,7 @@ impl App {
                 } => {
                     let mut rows: Vec<(String, String)> = (1..by_stage.len())
                         .filter(|&s| !by_stage[s].is_empty())
-                        .map(|s| (format!("Stage {s} · {}", STAGE_NAMES[s - 1]), first_names(&by_stage[s])))
+                        .map(|s| (format!("Stage {s} · {}", stage_name(s)), first_names(&by_stage[s])))
                         .collect();
                     if !by_stage[0].is_empty() {
                         rows.push(("First step ahead".into(), first_names(&by_stage[0])));
@@ -1122,6 +1194,34 @@ impl App {
             (true, Role::Cgl) => "/journey".to_string(),
             (false, _) => format!("/members/{}", subject.id),
         };
+        // Design 015: per-year areas show the stage reached in each year, newest first.
+        let years = if area.window == Some(Window::Year) {
+            let this = self.today.year();
+            let mut ys = active_years(self.cat, &area.id, &items);
+            if !ys.contains(&this) {
+                ys.insert(0, this);
+            }
+            ys.into_iter()
+                .filter_map(|y| {
+                    let AreaView::Stages { stage, .. } = area_view(self.cat, &area.id, &items, Basis::Year(y))? else {
+                        return None;
+                    };
+                    Some(YearRow {
+                        year: if y == this {
+                            format!("{y} · this year")
+                        } else {
+                            y.to_string()
+                        },
+                        stage: match stage {
+                            0 => "First step ahead".into(),
+                            s => format!("Stage {s} · {}", stage_name(s as usize)),
+                        },
+                    })
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         html(AreaPage {
             chrome: self.chrome(&area.name, flash, self.tab_for(&subject.id)),
             title: if subject.id == self.me.id {
@@ -1132,6 +1232,7 @@ impl App {
             back_href,
             here: format!("/areas/{}?for={}", area.id, subject.id),
             own: subject.id == self.me.id,
+            years,
             rows,
         })
     }
@@ -1188,7 +1289,7 @@ impl App {
         let own = subject.id == self.me.id;
         let (field_kind, options, placeholder) = match &t.field {
             None => ("none", Vec::new(), String::new()),
-            Some(Field::Pick { options }) => ("pick", options.clone(), String::new()),
+            Some(Field::Pick { options, .. }) => ("pick", options.clone(), String::new()),
             Some(Field::Text { placeholder }) => ("text", Vec::new(), placeholder.clone().unwrap_or_default()),
         };
         let cgl = self.store.cgl_of(&subject.id, self.today).await?;
@@ -1321,7 +1422,7 @@ impl App {
         let value = match &t.field {
             None => None,
             Some(_) if value.is_empty() => return Err("Please fill in the detail."),
-            Some(Field::Pick { options }) if !options.iter().any(|o| o == value) => {
+            Some(Field::Pick { options, .. }) if !options.iter().any(|o| o == value) => {
                 return Err("Please pick one of the options.");
             }
             Some(_) => Some(value.chars().take(120).collect::<String>()),
@@ -1363,7 +1464,7 @@ impl App {
             .map(|t| {
                 let (field_kind, options, placeholder) = match &t.field {
                     None => ("none", Vec::new(), String::new()),
-                    Some(Field::Pick { options }) => ("pick", options.clone(), String::new()),
+                    Some(Field::Pick { options, .. }) => ("pick", options.clone(), String::new()),
                     Some(Field::Text { placeholder }) => ("text", Vec::new(), placeholder.clone().unwrap_or_default()),
                 };
                 CheckinRow {

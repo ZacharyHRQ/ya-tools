@@ -59,7 +59,7 @@ fn member_log(entries: &[(&str, Option<&str>)]) -> Vec<Item> {
 
 fn stage(items: &[Item], area: &str) -> u8 {
     let cat = seed();
-    match area_view(&cat, area, items) {
+    match area_view(&cat, area, items, Basis::Year(2026)) {
         Some(AreaView::Stages { stage, .. }) => stage,
         other => panic!("{other:?}"),
     }
@@ -251,9 +251,11 @@ fn leads_without_the_cgl_role_grant_nothing() {
 
 #[test]
 fn one_of_can_be_false() {
-    // Good Works stage 4 = 3 events or 1 BC project: false with 2 events and no project.
+    // Good Works stage 3 = 3 events or 1 BC project: false with 2 events and no project.
     let items = member_log(&[("gw_event", None), ("gw_event", None)]);
-    assert_eq!(stage(&items, "goodworks"), 3);
+    assert_eq!(stage(&items, "goodworks"), 2);
+    let items = member_log(&[("gw_event", None), ("gw_event", None), ("gw_event", None)]);
+    assert_eq!(stage(&items, "goodworks"), 4, "3 events meet stages 3 and 4");
 }
 
 #[test]
@@ -277,7 +279,7 @@ fn distinct_ignores_items_without_a_value() {
     // "book" needs no confirming, so these entries count straight away.
     let items = member_log(&[("book", None), ("book", None), ("book", Some("Acts"))]);
     let cat = seed();
-    match area_view(&cat, "word", &items) {
+    match area_view(&cat, "word", &items, Basis::Year(2026)) {
         Some(AreaView::Stages { progress, .. }) => assert_eq!(progress, "0 gospels · 0 verses · 1 other book"),
         other => panic!("{other:?}"),
     }
@@ -286,7 +288,20 @@ fn distinct_ignores_items_without_a_value() {
 #[test]
 fn evangelism_counts_invites() {
     let items = member_log(&[("invite", None), ("invite", None), ("invite", None)]);
+    assert_eq!(
+        stage(&items, "evangelism"),
+        2,
+        "stage 3 also needs an invited friend to join a CG"
+    );
+    let items = member_log(&[
+        ("invite", None),
+        ("invite", None),
+        ("invite", None),
+        ("invitee_joined", None),
+    ]);
     assert_eq!(stage(&items, "evangelism"), 3);
+    let items = member_log(&[("invitee_joined", None), ("invitee_joined", None)]);
+    assert_eq!(stage(&items, "evangelism"), 0, "stage 1 still needs an invite");
 }
 
 #[test]
@@ -297,7 +312,7 @@ fn serving_progress_lists_places() {
         ("served", Some("zone")),
         ("served", Some("CG")),
     ]);
-    match area_view(&cat, "serving", &items) {
+    match area_view(&cat, "serving", &items, Basis::Year(2026)) {
         Some(AreaView::Stages { progress, stage, .. }) => {
             assert_eq!(stage, 1);
             assert_eq!(progress, "Served in: Zone, CG");
@@ -377,10 +392,44 @@ fn validation_rejects_bad_catalogues() {
     ));
     assert!(matches!(
         seed_with(
-            "display = { kind = \"yes_no\", activity_type = \"baptised\", yes = \"Baptised\", no = \"Not yet baptised\" }",
-            "display = { kind = \"yes_no\", activity_type = \"baptised\", yes = \"Baptised\", no = \"Not yet baptised\" }\n\n[[areas.stages]]\nnext_step = \"x\""
+            "in_overall = false\ndisplay = { kind = \"stages\" }",
+            "in_overall = false\ndisplay = { kind = \"yes_no\", activity_type = \"baptised\", yes = \"Baptised\", no = \"Not yet\" }"
         ),
         Err(CatalogueError::StagesNotAllowed { .. })
+    ));
+    assert!(matches!(
+        seed_with(
+            "{ average = { type = \"gave\", at_least = 10.0 } }",
+            "{ average = { type = \"pnp\", at_least = 10.0 } }"
+        ),
+        Err(CatalogueError::NoScores { .. })
+    ));
+    assert!(matches!(
+        seed_with("scores = [2.5, 6.0, 8.0, 10.0]", "scores = [2.5, 6.0, 8.0]"),
+        Err(CatalogueError::ScoresMismatch { .. })
+    ));
+    assert!(matches!(
+        seed_with(
+            "[[stages]]\nname = \"Starting Out\"",
+            "[[ignored]]\nname = \"Starting Out\""
+        ),
+        Err(CatalogueError::Toml(_))
+    ));
+    let three_stages = SEED_CATALOGUE.replacen(
+        "[[stages]]\nname = \"Becoming a Multiplying Disciple\"\nline = \"Help others grow in faith and teach what you have learnt!\"\n",
+        "",
+        1,
+    );
+    assert!(matches!(
+        Catalogue::parse(&three_stages),
+        Err(CatalogueError::WrongStageInfoCount { found: 3 })
+    ));
+    assert!(matches!(
+        seed_with(
+            "member_only = true\nwindow = \"year\"",
+            "member_only = true\nwindow = \"month\""
+        ),
+        Err(CatalogueError::Toml(_))
     ));
     assert!(matches!(Catalogue::parse("not = [valid"), Err(CatalogueError::Toml(_))));
 }

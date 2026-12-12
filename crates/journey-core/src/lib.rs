@@ -14,14 +14,17 @@ mod journey;
 mod trend;
 
 pub use access::{Action, Actor, Role, Scope, can};
-pub use catalogue::{ActivityType, Area, Catalogue, CatalogueError, Display, Field, QuizVerse, Rule, STAGES, Stage};
+pub use catalogue::{
+    ActivityType, Area, Catalogue, CatalogueError, Display, Field, Library, LibraryVerse, QuizVerse, Rule, STAGES,
+    Stage, StageInfo, Window,
+};
 pub use events::{
     Event, EventKind, Item, ItemState, NotAllowed, Note, Source, confirm_all_candidates, next_state, replay,
 };
 pub use goals::{Goal, GoalEvent, GoalEventKind, GoalState, Horizon, replay_goals};
 pub use group::{CgFocus, FOCUS_MIN_MEMBERS, GroupArea, GroupMember, cg_focus, group_area, overall_stage};
 pub use insights::{CategoryScore, MemberInsights, member_insights};
-pub use journey::{AreaView, YearMonth, area_view, last_updated};
+pub use journey::{AreaView, Basis, YearMonth, active_years, area_view, last_updated};
 pub use trend::{TrendMonth, cg_trend, moved_up};
 
 /// The seed catalogue shipped with the app (`catalogue/catalogue.toml`).

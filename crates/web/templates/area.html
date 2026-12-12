@@ -2,6 +2,13 @@
 {% block content %}
 <p><a href="{{ back_href }}">Back</a></p>
 <h1>{{ title }}</h1>
+{% if !years.is_empty() %}
+<section class="card by-year" aria-labelledby="years-h">
+  <h2 id="years-h" class="lib-h">By year</h2>
+  <dl class="expect">{% for y in years %}<div><dt>{{ y.year }}</dt><dd>{{ y.stage }}</dd></div>{% endfor %}</dl>
+  <p class="muted">Counts from 1 January each year: a fresh start every year.</p>
+</section>
+{% endif %}
 {% if rows.is_empty() %}
 <div class="empty"><span class="ic" aria-hidden="true">{{ crate::views::icons::SPROUT|safe }}</span><h2>Nothing logged here yet</h2><p>Every step counts, however small.</p>{% if own %}<a class="btn" href="/log"><span class="ic" aria-hidden="true">{{ crate::views::icons::LOG|safe }}</span>Log something</a>{% endif %}</div>
 {% else %}

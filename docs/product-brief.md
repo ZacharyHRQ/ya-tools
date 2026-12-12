@@ -41,7 +41,7 @@ Authentication *(updated 2026-11-27)*: email-based sign-in (members enter their 
      dropped; every category tracks all counted entries across time, with no
      annual reset.
    - **Giving** *(updated 2026-11-27)* is logged using percentage-of-income
-     bands (`<5% of income`, `5–9% of income`, `≥10% of income`), kept
+     bands (`<5% of income`, `5–7% of income`, `7–9% of income`, `≥10% of income`), kept
      member-only (`giving_visible_to_cgl = false`) with 4 stages.
    - **Overall stage:** each member has one overall stage (the lowest stage
      reached in every shared staged area) shown alongside the per-category

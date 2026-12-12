@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="page-head"><h1>Hi {{ first_name }}</h1><a class="btn small ghost" href="/guide"><span class="ic" aria-hidden="true">{{ crate::views::icons::GUIDE|safe }}</span>Guide &amp; rubrics</a></div>
+<div class="page-head"><h1>Hi {{ first_name }}</h1><a class="btn small ghost" href="/guide"><span class="ic" aria-hidden="true">{{ crate::views::icons::GUIDE|safe }}</span>Guide</a></div>
 <p class="sub">Things your members would like to share with you.</p>
 {% if groups.is_empty() %}
 <div class="empty"><span class="ic" aria-hidden="true">{{ crate::views::icons::DONE|safe }}</span><h2>All caught up</h2><p>When members log something to share with you, like a memory verse, it shows up here.</p><a class="btn ghost" href="/members"><span class="ic" aria-hidden="true">{{ crate::views::icons::MEMBERS|safe }}</span>See members</a></div>

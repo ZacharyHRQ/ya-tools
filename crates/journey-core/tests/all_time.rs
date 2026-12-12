@@ -1,4 +1,4 @@
-//! All-time tracking, Prayer stages, Giving income-band stages, and Quiz verses.
+//! All-time and per-year tracking (domain §6), Prayer stages, Giving averages, and Quiz verses.
 
 use journey_core::*;
 use time::macros::{date, datetime};
@@ -32,15 +32,19 @@ fn items(entries: &[(&str, &str, Date)]) -> Vec<Item> {
 }
 
 fn stage(area: &str, log: &[Item]) -> u8 {
+    stage_in(area, log, Basis::Year(2026))
+}
+
+fn stage_in(area: &str, log: &[Item], basis: Basis) -> u8 {
     let cat = seed();
-    match area_view(&cat, area, log).expect("known area") {
+    match area_view(&cat, area, log, basis).expect("known area") {
         AreaView::Stages { stage, .. } => stage,
         other => panic!("{area} is not staged: {other:?}"),
     }
 }
 
 #[test]
-fn earlier_year_entries_count_for_every_category() {
+fn earlier_years_count_only_for_all_time_areas() {
     let old = date!(2024 - 05 - 12);
     let log = items(&[
         ("pnp", "", old),
@@ -48,10 +52,15 @@ fn earlier_year_entries_count_for_every_category() {
         ("gave", "<5% of income", old),
         ("gw_event", "", old),
     ]);
-    assert_eq!(stage("prayer", &log), 1);
-    assert_eq!(stage("equipping", &log), 1);
-    assert_eq!(stage("giving", &log), 1);
+    // Giving, Prayer and Equipping count per calendar year (domain §6).
+    assert_eq!(stage("prayer", &log), 0);
+    assert_eq!(stage("equipping", &log), 0);
+    assert_eq!(stage("giving", &log), 0);
     assert_eq!(stage("goodworks", &log), 1);
+    // The year they happened in still shows them.
+    assert_eq!(stage_in("prayer", &log, Basis::Year(2024)), 1);
+    assert_eq!(stage_in("equipping", &log, Basis::Year(2024)), 1);
+    assert_eq!(stage_in("giving", &log, Basis::Year(2024)), 1);
 }
 
 #[test]
@@ -66,25 +75,60 @@ fn prayer_reaches_stages_one_to_four_by_pnp_count() {
 }
 
 #[test]
-fn giving_stages_follow_income_bands_and_stay_member_only() {
+fn giving_stages_follow_the_years_average_and_stay_member_only() {
     let cat = seed();
     let d = date!(2026 - 04 - 01);
     assert_eq!(stage("giving", &[]), 0);
     assert_eq!(stage("giving", &items(&[("gave", "<5% of income", d)])), 1);
     assert_eq!(
+        stage("giving", &items(&[("gave", "<5% of income", d); 3])),
+        1,
+        "three <5% entries average 2.5: still stage 1"
+    );
+    // Bands score 2.5 / 6 / 8 / 10: stage 2 needs an average of 5, stage 3 of 7, stage 4 of 10.
+    assert_eq!(stage("giving", &items(&[("gave", "5–7% of income", d)])), 2);
+    assert_eq!(stage("giving", &items(&[("gave", "7–9% of income", d)])), 3);
+    assert_eq!(
+        stage(
+            "giving",
+            &items(&[("gave", "<5% of income", d), ("gave", "≥10% of income", d)])
+        ),
+        2,
+        "average 6.25 meets stage 2"
+    );
+    assert_eq!(
+        stage(
+            "giving",
+            &items(&[("gave", "5–7% of income", d), ("gave", "7–9% of income", d)])
+        ),
+        3,
+        "average 7 meets stage 3"
+    );
+    assert_eq!(
+        stage(
+            "giving",
+            &items(&[("gave", "7–9% of income", d), ("gave", "≥10% of income", d)])
+        ),
+        3,
+        "average 9 is below 10"
+    );
+    assert_eq!(
+        stage("giving", &items(&[("gave", "5–9% of income", d)])),
+        1,
+        "the retired 5–9% band has no score: it counts for stage 1 only"
+    );
+    assert_eq!(stage("giving", &items(&[("gave", "≥10% of income", d)])), 4);
+    assert_eq!(
         stage(
             "giving",
             &items(&[
-                ("gave", "<5% of income", d),
-                ("gave", "<5% of income", d),
-                ("gave", "<5% of income", d),
+                ("gave", "≥10% of income", date!(2025 - 12 - 31)),
+                ("gave", "<5% of income", d)
             ])
         ),
-        2,
-        "three entries in <5% band reach stage 2"
+        1,
+        "last year's entries are not in this year's average"
     );
-    assert_eq!(stage("giving", &items(&[("gave", "5–9% of income", d)])), 3);
-    assert_eq!(stage("giving", &items(&[("gave", "≥10% of income", d)])), 4);
 
     let giving = cat.area("giving").unwrap();
     assert!(cat.is_member_only(giving));

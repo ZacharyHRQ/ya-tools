@@ -36,7 +36,7 @@ pub mod icons {
     pub const DONE: &str = include_str!("../templates/icons/circle-check.svg");
     pub const GUIDE: &str = include_str!("../templates/icons/book-open.svg");
     pub const LOCK: &str = include_str!("../templates/icons/lock.svg");
-    pub const QUIZ: &str = include_str!("../templates/icons/quiz.svg");
+    pub const LIBRARY: &str = include_str!("../templates/icons/library.svg");
 }
 
 pub struct Card {
@@ -216,7 +216,7 @@ pub struct QueueGroup {
 pub struct MemberRow {
     pub href: String,
     pub name: String,
-    /// Design 007, e.g. "Overall: Stage 1 · Getting Started".
+    /// Design 007, e.g. "Overall: Stage 1 · Starting Out".
     pub overall: String,
     pub last_updated: String,
 }
@@ -248,7 +248,7 @@ pub struct GroupCard {
     /// e.g. "CG average: stage 1.4", "4 of 6 · Baptised".
     pub headline: String,
     pub strip: Option<Strip>,
-    /// (label, first names), e.g. ("Stage 2 · Growing in Devotion and Service", "Daniel, Priya").
+    /// (label, first names), e.g. ("Stage 2 · Growing in Devotion", "Daniel, Priya").
     pub rows: Vec<(String, String)>,
     pub note: Option<String>,
 }
@@ -288,7 +288,7 @@ pub fn strip(by_stage: &[Vec<String>], mean: f64) -> Strip {
             let stage_label = if s == 0 {
                 "First step ahead".to_string()
             } else {
-                format!("Stage {s} · {}", STAGE_NAMES[s - 1])
+                format!("Stage {s} · {}", stage_name(s))
             };
             names.iter().enumerate().map(move |(k, name)| StripDot {
                 x: x(s as f64),
@@ -350,21 +350,94 @@ pub struct MyLogPage {
     pub rows: Vec<MyLogRow>,
 }
 
-pub struct RubricCategory {
-    pub name: String,
-    pub verse_ref: String,
-    pub stages: Vec<(u8, String)>,
-    pub summary: Option<String>,
-    pub note: Option<String>,
-}
-
 #[derive(Template)]
 #[template(path = "guide.html")]
 pub struct GuidePage {
     pub chrome: Chrome,
     /// First visit: show "Start my journey" instead of the normal page.
     pub first_visit: bool,
-    pub rubrics: Vec<RubricCategory>,
+    /// The four stage names, from the catalogue.
+    pub stages: Vec<String>,
+    pub area_count: usize,
+}
+
+/// Design 015: the Library's sections, for its sub-navigation.
+pub struct LibraryNav {
+    pub label: &'static str,
+    pub href: &'static str,
+    pub current: bool,
+}
+
+/// The Library sub-navigation with `active` (an href) marked current.
+pub fn library_nav(active: &str) -> Vec<LibraryNav> {
+    [
+        ("Stages", "/library"),
+        ("Memory verses", "/library/verses"),
+        ("Books", "/library/books"),
+        ("Quiz", "/quiz"),
+    ]
+    .into_iter()
+    .map(|(label, href)| LibraryNav {
+        label,
+        href,
+        current: href == active,
+    })
+    .collect()
+}
+
+pub struct StageCard {
+    pub n: u8,
+    pub name: String,
+    pub line: String,
+}
+
+#[derive(Template)]
+#[template(path = "library.html")]
+pub struct LibraryPage {
+    pub chrome: Chrome,
+    pub nav: Vec<LibraryNav>,
+    pub stages: Vec<StageCard>,
+}
+
+#[derive(Template)]
+#[template(path = "library_stage.html")]
+pub struct LibraryStagePage {
+    pub chrome: Chrome,
+    pub stage: StageCard,
+    /// (area name, what to expect), in catalogue order.
+    pub areas: Vec<(String, String)>,
+    pub prev: Option<u8>,
+    pub next: Option<u8>,
+}
+
+pub struct VerseRow {
+    pub label: String,
+    pub reference: String,
+    pub text: String,
+}
+
+#[derive(Template)]
+#[template(path = "library_verses.html")]
+pub struct LibraryVersesPage {
+    pub chrome: Chrome,
+    pub nav: Vec<LibraryNav>,
+    pub verses: Vec<VerseRow>,
+}
+
+#[derive(Template)]
+#[template(path = "library_books.html")]
+pub struct LibraryBooksPage {
+    pub chrome: Chrome,
+    pub nav: Vec<LibraryNav>,
+    pub gospels: Vec<String>,
+    pub note: Option<String>,
+    pub books: Vec<String>,
+}
+
+/// Design 015: one year of a per-year area, e.g. ("2026 · this year", "Stage 2 · Growing in Devotion").
+pub struct YearRow {
+    pub year: String,
+    pub stage: String,
 }
 
 #[derive(Template)]
@@ -376,6 +449,8 @@ pub struct AreaPage {
     pub here: String,
     /// The viewer is looking at their own entries (gets "Delete").
     pub own: bool,
+    /// Design 015: per-year areas only, newest first; empty otherwise.
+    pub years: Vec<YearRow>,
     pub rows: Vec<EntryRow>,
 }
 
@@ -454,6 +529,7 @@ pub struct QuizVerseRow {
 #[template(path = "quiz.html")]
 pub struct QuizPage {
     pub chrome: Chrome,
+    pub nav: Vec<LibraryNav>,
     pub verses: Vec<QuizVerseRow>,
     pub my_verses: Vec<String>,
 }
@@ -525,15 +601,24 @@ pub struct CardHead {
     pub log_actions: Vec<(String, String)>,
 }
 
-pub const STAGE_NAMES: [&str; 4] = [
-    "Getting Started",
-    "Growing in Devotion and Service",
-    "Expanding Your Reach",
-    "Becoming a Multiplying Disciple",
-];
+/// The catalogue's name for stage `n` (1–4), e.g. "Starting Out".
+pub fn stage_name(n: usize) -> &'static str {
+    n.checked_sub(1)
+        .and_then(|i| crate::catalogue().stages.get(i))
+        .map_or("", |s| s.name.as_str())
+}
 
-/// A home-screen card for one category.
-pub fn card(head: CardHead, view: AreaView) -> Card {
+/// "This year" for `year == this_year`, else "In 2025".
+pub fn period_label(year: i32, this_year: i32) -> String {
+    if year == this_year {
+        "This year".into()
+    } else {
+        format!("In {year}")
+    }
+}
+
+/// A home-screen card for one category. `this_year` labels per-year areas.
+pub fn card(head: CardHead, view: AreaView, this_year: i32) -> Card {
     let mut card = Card {
         href: head.href,
         name: head.name,
@@ -558,17 +643,22 @@ pub fn card(head: CardHead, view: AreaView) -> Card {
             next_step,
             progress,
             being_defined,
+            year,
         } => {
             card.dots = (1..=4).map(|k| stage >= k).collect();
             card.headline = match stage {
                 0 => "Your first step is ahead".to_string(),
-                s => format!("Stage {s} · {}", STAGE_NAMES[s as usize - 1]),
+                s => format!("Stage {s} · {}", stage_name(s as usize)),
             };
             card.progress_parts = if progress.is_empty() {
                 Vec::new()
             } else {
                 progress.split(" · ").map(str::to_string).collect()
             };
+            // Per-year areas (domain §6) say which year they count.
+            if let Some(y) = year {
+                card.progress_parts.insert(0, period_label(y, this_year));
+            }
             card.next_step = Some(match next_step {
                 Some(_) if being_defined => "The next stage is still being defined.".to_string(),
                 Some(s) => format!("Next step: {s}"),
@@ -702,7 +792,7 @@ pub fn trend_chart(months: &[(String, usize, Option<f64>)], label: String) -> Tr
 /// One stage on the overall-stage road (the same four stages as the guide).
 pub struct RoadStep {
     pub n: u8,
-    pub name: &'static str,
+    pub name: String,
     pub reached: bool,
     pub here: bool,
     pub next: bool,
@@ -710,11 +800,9 @@ pub struct RoadStep {
 
 /// The four stages with `overall` (0–4) marked.
 pub fn road(overall: u8) -> Vec<RoadStep> {
-    STAGE_NAMES
-        .iter()
-        .enumerate()
-        .map(|(i, &name)| {
-            let n = i as u8 + 1;
+    (1..=4u8)
+        .map(|n| {
+            let name = stage_name(n as usize).to_string();
             RoadStep {
                 n,
                 name,

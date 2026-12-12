@@ -48,6 +48,8 @@ HTML. Pure business rules live in `crates/journey-core` (no Worker deps).
 - Install: `rustup target add wasm32-unknown-unknown && cargo install worker-build`
 - Dev server: `npx wrangler dev --local --env dev`
 - Test: `cargo test -p journey-core && tests/smoke.sh`
+- UI tests (Playwright, starts its own Worker on :8790 with a fresh seeded DB):
+  `cd tests/ui && npm install && npx playwright install chromium && npx playwright test`
 - Lint / typecheck: `cargo fmt --check && cargo clippy --all-targets -- -D warnings`
 
 ## UI skills

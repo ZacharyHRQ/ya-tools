@@ -58,7 +58,7 @@ member-facing "what to expect" wording lives in the catalogue):
 |---|---|---|---|---|
 | Growing in Word | Read ≥1 gospel; memorised 2 verses | Read all 4 gospels; memorised 4 verses | 4 gospels + ≥2 books from the Library list (§2a); memorised 6 verses | 4 gospels + ≥3 books from the Library list; memorised 8 verses |
 | Membership | No requirement | Baptised | Baptised | Baptised |
-| Giving | Logged any band this year | Year's average ≥ 5% | Year's average ≥ 5% *(source says "5%–7%"; treated as a typo, 2026-11-30)* | Year's average ≥ 10% *(member-only; averaging in §6)* |
+| Giving | Logged any band this year | Year's average 5–7% (≥ 5) | Year's average 7–9% (≥ 7) *(corrected by the team 2026-12-04)* | Year's average ≥ 10% *(member-only; averaging in §6)* |
 | Serving | Served in CG and Zone | Served in Zone and Sunday Service | Served in Zone and Sunday Service | Served in Zone and Sunday Service |
 | Mentoring | Completed Begin 1 | Begin 1 + ≥1 more Begin module | Begin 1 + 2 other Begin modules | Taught any of the Begin series |
 | Prayer | Attended ≥1 PnP | Attended 3 PnP | Attended 8 PnP | Attended 10 PnP |
@@ -67,7 +67,7 @@ member-facing "what to expect" wording lives in the catalogue):
 | Good Works | Volunteered for 1 Good Works event | Volunteered for 2 Good Works events | 3 Good Works events **or** 1 BC project | 3 Good Works events **or** 1 BC project |
 | Evangelism | Invited 1 friend | Invited 2 friends | Invited 3 friends **and** 1 invited friend joined a CG *(anonymous)* | 2 invited friends stayed as CG members *(anonymous)* |
 
-Identical neighbouring stages (Giving 2–3, Serving 2–4, Missions 1–2, Good
+Identical neighbouring stages (Serving 2–4, Missions 1–2, Good
 Works 3–4, Membership 2–4) mean meeting the lower one also meets the higher.
 
 ### 2a. Library list and memory verses (2026-11-30)
@@ -173,11 +173,14 @@ The product owner chose to follow it (2026-11-30), which reverses the
 - **The year** is the calendar year, 1 January to 31 December, in the
   church's time zone. A member who joins mid-year meets the same criteria
   (Q13).
-- **Giving average** (Q14): members keep logging a band. Each band stands
-  for a number: `<5% of income` = 2.5, `5–9% of income` = 7,
-  `≥10% of income` = 10 (catalogue data). The year's average is the mean
-  of the member's Giving entries that year. Stage: any entry → Stage 1;
-  average ≥ 5 → Stages 2–3; average ≥ 10 → Stage 4.
+- **Giving average** (Q14): members keep logging a band. Bands follow the
+  rubric (2026-12-04): `<5% of income` = 2.5, `5–7% of income` = 6,
+  `7–9% of income` = 8, `≥10% of income` = 10 (catalogue data). The year's
+  average is the mean of the member's Giving entries that year. Stage: any
+  entry → Stage 1; average ≥ 5 → Stage 2; ≥ 7 → Stage 3; ≥ 10 → Stage 4.
+  Entries logged in the old `5–9% of income` band (dev data only) have no
+  score: they still meet Stage 1 but are left out of the average.
+  Between 9% and 10% there is no band: **TBD (Q16)**.
 - **Past years** (Q15): members can view their stages in these three areas
   for earlier years. Giving stays member-only.
 - **Overall stage across the new year:** for Prayer and Equipping, Overall
@@ -215,6 +218,7 @@ Add real examples agreed by a CGL. These become the first unit tests.
 | Q12 | **Closed (2026-11-27):** Cycles were dropped; Equipping Stages 3–4 use `Completed an Equipping module` (Stage 3) and 10 lessons (Stage 4). |
 | Q13 | **Closed (2026-11-30):** calendar year, Jan–Dec; mid-year joiners meet the same criteria. ~~What is "the year" for Giving, Prayer and Equipping: the calendar year (Jan–Dec), the church's year, or something else? Does a member who joins mid-year get the full criteria?~~ *(Opened 2026-11-30.)* |
 | Q14 | **Closed (2026-11-30):** keep bands; average the band values (2.5 / 7 / 10) over the year. ~~Giving "average … during the year": members log one band per entry. Is the year's band the most frequent, the latest, the lowest, or a mean of the bands?~~ *(Opened 2026-11-30.)* |
+| Q16 | Giving bands follow the rubric (`5–7%`, `7–9%`, `≥10%`): which band does someone giving between 9% and 10% pick? And does 7% belong to `5–7%` or `7–9%`? *(Opened 2026-12-04.)* |
 | Q15 | **Closed (2026-11-30):** yes, members can view past years' stages. ~~Once a year ends, do members see their past year's Giving, Prayer and Equipping stages?~~ *(Opened 2026-11-30.)* |
 
 ## Change log
@@ -233,3 +237,4 @@ Add real examples agreed by a CGL. These become the first unit tests.
 | 2026-11-27 | Closed Q1 (10 categories), Q2, Q6, Q8, Q10, Q11, Q12; defined Equipping 3–4 (`equipping_module`, 10 lessons) and Evangelism 3–4 (anonymous `invitee_joined`); defined 009 radar & insights rules and skipped points/cumulative chart in §5. | — (pending owner) |
 | 2026-11-30 | **From `Milestone Library.docx` (team's latest; product owner chose to follow it):** stage names and lines (Starting Out, Growing in Devotion, Stage 4 line); Membership staged (S1 no requirement, S2–4 baptised), still out of overall stage; Giving S2 = 5–9%+ ("3 times" dropped), S3 = 5–9%+ (source "5–7%" treated as typo); Good Works S3 = 3 events or BC project; Evangelism S3 = invite 3 **and** 1 joined; Library list of 5 books; Library memory verses + Graduation (Psalm 23:6); Psalm 119:105 wording; Giving, Prayer and Equipping counted per year again (§6, Q13–Q15). Intent 015, 016. | Developer as product owner (pending ministry sign-off) |
 | 2026-11-30 | Closed Q13 (calendar year), Q14 (average of band values 2.5 / 7 / 10), Q15 (past years visible); Overall stage uses the higher of this and last year's stage for Prayer and Equipping. Intent 016. | Developer as product owner (pending ministry sign-off) |
+| 2026-12-04 | **From the team:** Giving Stage 2 = 5–7%, Stage 3 = 7–9% (replaces the 2026-11-30 "typo" reading). Bands now `<5%`, `5–7%`, `7–9%`, `≥10%` scored 2.5 / 6 / 8 / 10; Stage 2 average ≥ 5, Stage 3 ≥ 7, Stage 4 ≥ 10. Q16 opened. | Developer as product owner (pending ministry sign-off) |

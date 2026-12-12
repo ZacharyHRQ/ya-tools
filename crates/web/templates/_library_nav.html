@@ -1,0 +1,1 @@
+<nav class="lib-nav" aria-label="Library"><ul>{% for n in nav %}<li><a href="{{ n.href }}"{% if n.current %} aria-current="page"{% endif %}>{{ n.label }}</a></li>{% endfor %}</ul></nav>

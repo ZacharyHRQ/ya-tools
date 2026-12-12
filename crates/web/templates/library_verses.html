@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Memory verses</h1>
+<p class="sub">A verse for each area, and one for graduating to BA.</p>
+{% include "_library_nav.html" %}
+<div class="stagger">
+{% for v in verses %}
+<article class="card verse-card">
+  <h2>{{ v.label }}</h2>
+  <blockquote class="quiz-quote"><p>“{{ v.text }}”</p></blockquote>
+  <p class="quiz-ref">{{ v.reference }}</p>
+</article>
+{% endfor %}
+</div>
+<p><a class="btn ghost wide" href="/quiz">Practise them in the quiz</a></p>
+{% endblock %}

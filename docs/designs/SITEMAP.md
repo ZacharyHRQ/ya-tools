@@ -14,6 +14,10 @@ stage of the artifact chain for its intent in `work/`.
 | 011 | [011-shared-reflections.md](011-shared-reflections.md) — reflections private or shared with the CG · 2026-11-18 · developer | [work/011-shared-reflections](../../work/011-shared-reflections/intent.md) | accepted (no Goldfish review; pastor sign-off pending) |
 | 012 | [012-member-goals.md](012-member-goals.md) — member goals, month and year · 2026-11-18 · developer | [work/012-member-goals](../../work/012-member-goals/intent.md) | accepted (no Goldfish review) |
 | 013 | [013-cg-trend.md](013-cg-trend.md) — CG trend this cycle: entries logged and growth per month, CGL only · 2026-11-18 · developer | [work/013-cg-trend](../../work/013-cg-trend/intent.md) | accepted (no Goldfish review; pastor Q7 open) |
+| 015 | [015-library-and-per-year.md](015-library-and-per-year.md) — Library tab (stages, memory verses, books, quiz) · 2026-11-30 · developer | [work/015-milestone-library](../../work/015-milestone-library/intent.md) | accepted (no Goldfish review) |
+| 016 | [015-library-and-per-year.md](015-library-and-per-year.md) — per-year Giving, Prayer and Equipping (shared with 015) | [work/016-per-year-areas](../../work/016-per-year-areas/intent.md) | accepted (no Goldfish review) |
+| 017 | — | [work/017-zone-leader-role](../../work/017-zone-leader-role/intent.md) | not drafted (intent draft; anchor docs must change first) |
+| 018 | — | [work/018-home-page-reorder](../../work/018-home-page-reorder/intent.md) | not drafted (intent draft; domain §5 must change first) |
 
 Status values: `draft` → `in review` (EGM goldfish) → `accepted` (human) → `implemented`.
 Name files `docs/designs/NNN-slug.md` to match the intent number.
