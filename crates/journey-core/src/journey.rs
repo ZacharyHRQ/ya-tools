@@ -1,11 +1,12 @@
-//! What a member sees for each category, worked out from all-time counted items.
+//! What a member sees for each category, worked out from counted items: all-time,
+//! or within one calendar year for per-year areas (domain §6).
 
 use std::collections::HashSet;
 use std::fmt;
 
 use time::OffsetDateTime;
 
-use crate::catalogue::{Area, Catalogue, Display, Rule};
+use crate::catalogue::{Area, Catalogue, Display, Rule, Window, normalise};
 use crate::events::{Event, EventKind, Item, ItemState};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,6 +20,8 @@ pub enum AreaView {
         progress: String,
         /// The next stage has no rule yet.
         being_defined: bool,
+        /// The calendar year counted, for per-year areas; `None` for all-time.
+        year: Option<i32>,
     },
     Count {
         label: String,
@@ -55,13 +58,58 @@ impl fmt::Display for YearMonth {
     }
 }
 
-/// The view of one category across all counted items (`ItemState::Counts`).
+/// Which year per-year areas are looked at in (domain §6). All-time areas
+/// ignore it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Basis {
+    /// Entries dated in this calendar year only: what an area card shows.
+    Year(i32),
+    /// The higher stage of this year and the year before: what summaries use
+    /// (overall stage, CG focus, CG trend), so 1 January never lowers them.
+    Carried(i32),
+}
+
+/// The view of one category from counted items (`ItemState::Counts`), on `basis`.
 /// `items` must belong to that member.
-pub fn area_view(catalogue: &Catalogue, area_id: &str, items: &[Item]) -> Option<AreaView> {
+pub fn area_view(catalogue: &Catalogue, area_id: &str, items: &[Item], basis: Basis) -> Option<AreaView> {
     let area = catalogue.area(area_id)?;
-    let counting = Counting::new(items);
-    Some(match &area.display {
-        Display::Stages => stages_view(catalogue, area, &counting),
+    match (area.window, basis) {
+        (None, _) => Some(view_of(catalogue, area, &Counting::new(catalogue, items, None))),
+        (Some(Window::Year), Basis::Year(y)) => {
+            Some(view_of(catalogue, area, &Counting::new(catalogue, items, Some(y))))
+        }
+        (Some(Window::Year), Basis::Carried(y)) => {
+            let this = view_of(catalogue, area, &Counting::new(catalogue, items, Some(y)));
+            let last = view_of(catalogue, area, &Counting::new(catalogue, items, Some(y - 1)));
+            Some(if stage_of(&last) > stage_of(&this) { last } else { this })
+        }
+    }
+}
+
+/// Years in which the member has counted entries in this area, newest first.
+pub fn active_years(catalogue: &Catalogue, area_id: &str, items: &[Item]) -> Vec<i32> {
+    let mut years: Vec<i32> = items
+        .iter()
+        .filter(|i| i.state == ItemState::Counts && catalogue.area_of(&i.activity_type) == Some(area_id))
+        .map(|i| i.occurred_on.year())
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    years.sort_unstable_by(|a, b| b.cmp(a));
+    years
+}
+
+fn stage_of(view: &AreaView) -> u8 {
+    match view {
+        AreaView::Stages { stage, .. } => *stage,
+        AreaView::YesNo { yes, .. } => u8::from(*yes),
+        AreaView::Count { n, .. } => u8::from(*n > 0),
+    }
+}
+
+fn view_of(catalogue: &Catalogue, area: &Area, counting: &Counting) -> AreaView {
+    match &area.display {
+        Display::Stages => stages_view(catalogue, area, counting),
         Display::Count { activity_type, label } => AreaView::Count {
             label: label.clone(),
             n: counting.count(activity_type),
@@ -73,7 +121,7 @@ pub fn area_view(catalogue: &Catalogue, area_id: &str, items: &[Item]) -> Option
                 label: if done { yes.clone() } else { no.clone() },
             }
         }
-    })
+    }
 }
 
 /// When anything was last logged for this member (by them or by their CGL).
@@ -97,6 +145,7 @@ fn stages_view(catalogue: &Catalogue, area: &Area, counting: &Counting) -> AreaV
         next_step: next.map(|s| s.next_step.clone()),
         progress: progress_text(catalogue, area, counting),
         being_defined: next.is_some_and(|s| s.rule.is_none()),
+        year: counting.year,
     }
 }
 
@@ -107,7 +156,9 @@ fn progress_text(catalogue: &Catalogue, area: &Area, counting: &Counting) -> Str
     for rule in area.stages.iter().filter_map(|s| s.rule.as_ref()) {
         rule.visit(&mut |r| {
             let (activity_type, part) = match r {
-                Rule::Count { activity_type, .. } => (activity_type, PartKind::Count),
+                Rule::Count { activity_type, .. } | Rule::Average { activity_type, .. } => {
+                    (activity_type, PartKind::Count)
+                }
                 Rule::Distinct { activity_type, .. } => (activity_type, PartKind::Distinct),
                 Rule::Has {
                     activity_type,
@@ -152,16 +203,34 @@ enum PartKind {
     Values,
 }
 
-/// The member's counted items (all-time), with the questions rules ask of them.
+/// The member's counted items (all-time, or in one year), with the questions rules ask of them.
 struct Counting<'a> {
+    catalogue: &'a Catalogue,
     items: Vec<&'a Item>,
+    year: Option<i32>,
 }
 
 impl<'a> Counting<'a> {
-    fn new(items: &'a [Item]) -> Self {
+    fn new(catalogue: &'a Catalogue, items: &'a [Item], year: Option<i32>) -> Self {
         Counting {
-            items: items.iter().filter(|i| i.state == ItemState::Counts).collect(),
+            catalogue,
+            items: items
+                .iter()
+                .filter(|i| i.state == ItemState::Counts && year.is_none_or(|y| i.occurred_on.year() == y))
+                .collect(),
+            year,
         }
+    }
+
+    /// Mean score of the entries that have one; `None` if none do.
+    fn average(&self, activity_type: &str) -> Option<f64> {
+        let scores: Vec<f64> = self
+            .items
+            .iter()
+            .filter(|i| i.activity_type == activity_type)
+            .filter_map(|i| self.catalogue.score(activity_type, i.value.as_deref()?))
+            .collect();
+        (!scores.is_empty()).then(|| scores.iter().sum::<f64>() / scores.len() as f64)
     }
 
     fn count(&self, activity_type: &str) -> usize {
@@ -197,6 +266,11 @@ impl<'a> Counting<'a> {
 
     fn meets(&self, rule: &Rule) -> bool {
         match rule {
+            Rule::Always => true,
+            Rule::Average {
+                activity_type,
+                at_least,
+            } => self.average(activity_type).is_some_and(|a| a >= *at_least),
             Rule::Count { activity_type, n } => self.count(activity_type) >= *n,
             Rule::Distinct { activity_type, n } => self.distinct(activity_type) >= *n,
             Rule::Has { activity_type, value } => self.has(activity_type, value.as_deref()),
@@ -204,9 +278,4 @@ impl<'a> Counting<'a> {
             Rule::OneOf(rules) => rules.iter().any(|r| self.meets(r)),
         }
     }
-}
-
-/// Case-insensitive, with runs of spaces collapsed: "  romans   12:1 " == "Romans 12:1".
-fn normalise(value: &str) -> String {
-    value.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
 }

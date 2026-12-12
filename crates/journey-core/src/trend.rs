@@ -6,7 +6,7 @@ use time::OffsetDateTime;
 use crate::catalogue::Catalogue;
 use crate::events::{Event, EventKind, replay};
 use crate::group::{GroupArea, GroupMember, group_area};
-use crate::journey::YearMonth;
+use crate::journey::{Basis, YearMonth};
 
 /// One month of the CG's trend.
 #[derive(Debug, Clone, PartialEq)]
@@ -25,7 +25,8 @@ pub struct TrendMonth {
 /// Replays the log as it stood at each cut-off. `months` pairs each month with
 /// its cut-off (the month's last moment, or now for the current month), in
 /// order. An entry counts from when it was logged or confirmed, never earlier,
-/// and a member counts only from the day they joined.
+/// and a member counts only from the day they joined. Per-year areas use
+/// `Basis::Carried` for the cut-off's year, so January is not a cliff.
 pub fn cg_trend(
     catalogue: &Catalogue,
     members: &[GroupMember],
@@ -46,11 +47,15 @@ pub fn cg_trend(
         let areas: Vec<(String, f64)> = catalogue
             .areas
             .iter()
-            .filter(|a| !catalogue.is_member_only(a))
-            .filter_map(|a| match group_area(catalogue, &a.id, &present, &items)? {
-                GroupArea::Stages { mean, defined, .. } if defined > 0 => Some((a.id.clone(), mean / defined as f64)),
-                _ => None,
-            })
+            .filter(|a| !catalogue.is_member_only(a) && a.in_overall)
+            .filter_map(
+                |a| match group_area(catalogue, &a.id, &present, &items, Basis::Carried(cutoff.year()))? {
+                    GroupArea::Stages { mean, defined, .. } if defined > 0 => {
+                        Some((a.id.clone(), mean / defined as f64))
+                    }
+                    _ => None,
+                },
+            )
             .collect();
         let growth = (!areas.is_empty()).then(|| areas.iter().map(|(_, s)| s).sum::<f64>() / areas.len() as f64);
         out.push(TrendMonth {

@@ -42,8 +42,8 @@ Matches as written: Growing in Word counts, Serving, Mentoring, Prayer counts
 | D1 | Stage names | 1 *Getting Started*, 2 *Growing in Devotion and Service* | 1 *Starting Out*, 2 *Growing in Devotion* (the names from the 2026-10-27 sheet) | Library names |
 | D2 | Stage 4 line | "Help others follow Jesus and equip them to disciple others too." | "Help others grow in faith and teach what you have learnt!" | Library line |
 | D3 | Membership | Yes/no baptised, outside the stages and overall stage (Q3, Q11) | Staged: Stage 1 "No baptism requirement", Stages 2–4 "Be baptised" | Staged as the Library says; **still out of overall stage** |
-| D4 | Giving S2 | 3 entries **or** 5–9% | 5–9% | 5–9% or higher ("3 times" dropped) |
-| D5 | Giving S3 | 5–9% | "5%–7%" (inside the 5–9% band, and below Stage 2; likely a typo) | Typo: 5–9% or higher, same as S2 |
+| D4 | Giving S2 | 3 entries **or** 5–9% | 5–9% | 5–9% or higher ("3 times" dropped). **Corrected 2026-12-04: 5–7%** |
+| D5 | Giving S3 | 5–9% | "5%–7%" (inside the 5–9% band, and below Stage 2; likely a typo) | Typo: 5–9% or higher, same as S2. **Corrected 2026-12-04 by the team: 7–9%** |
 | D6 | Giving / Prayer / Equipping wording | All-time counts; cycles dropped 2026-11-27 | "average … during the year", "during the year" | Count per year → **intent 016** |
 | D7 | Good Works S3 | 2 events **or** 1 BC project | 3 events **or** 1 BC project (same as S4) | 3 events or 1 BC project |
 | D8 | Evangelism S3 | Invite 3 **or** 1 invitee joined a CG | "Invite three friends. One friend you invited signs up as a CG member." (reads as **and**) | **And** |

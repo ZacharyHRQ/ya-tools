@@ -23,7 +23,8 @@ pub struct MemberInsights {
 
 /// Computes category percentages (for the member's radar) and up to 2 strengths and
 /// 2 areas to grow across staged categories. Member-only categories (e.g. Giving) are
-/// excluded when `include_member_only` is false.
+/// excluded when `include_member_only` is false. Areas with `in_overall = false`
+/// (Membership) stay on the radar but are never a strength or an area to grow.
 pub fn member_insights(
     catalogue: &Catalogue,
     views: &[(String, AreaView)],
@@ -47,7 +48,7 @@ pub fn member_insights(
                 } else {
                     (*stage as f64 / defined as f64).clamp(0.0, 1.0)
                 };
-                if defined > 0 {
+                if defined > 0 && area.in_overall {
                     staged.push((idx, area.name.clone(), pct));
                 }
                 pct

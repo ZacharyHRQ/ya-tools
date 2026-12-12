@@ -8,10 +8,19 @@ use serde::Deserialize;
 /// Number of stages in every staged category.
 pub const STAGES: usize = 4;
 
-/// A stage condition, built from five rule kinds.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+/// A stage condition, built from seven rule kinds.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Rule {
+    /// Always met, e.g. Membership stage 1 ("no requirement"). Written `rule = "always"`.
+    Always,
+    /// The mean score of a type's entries is at least `at_least` (e.g. Giving bands).
+    /// The type must be a pick with `scores`. No entries means not met.
+    Average {
+        #[serde(rename = "type")]
+        activity_type: String,
+        at_least: f64,
+    },
     /// At least `n` entries of a type.
     Count {
         #[serde(rename = "type")]
@@ -35,11 +44,14 @@ pub enum Rule {
     OneOf(Vec<Rule>),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Stage {
     /// Shown as "Next step" while this stage is the next one to reach.
     pub next_step: String,
+    /// The Library's "what to expect" line for this area at this stage.
+    #[serde(default)]
+    pub expect: Option<String>,
     /// `None` means the stage is still being defined.
     #[serde(default)]
     pub rule: Option<Rule>,
@@ -61,7 +73,15 @@ pub enum Display {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+/// The span of entries an area's stages count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Window {
+    /// Only entries dated in the calendar year being looked at (domain §6).
+    Year,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Area {
     pub id: String,
@@ -74,17 +94,31 @@ pub struct Area {
     /// True for categories private to the member when `giving_visible_to_cgl` is off.
     #[serde(default)]
     pub member_only: bool,
+    /// `None` counts all-time; `Some(Year)` restarts every 1 January.
+    #[serde(default)]
+    pub window: Option<Window>,
+    /// False keeps the area out of overall stage, strengths / areas to grow, CG
+    /// focus and CG trend (e.g. Membership, domain §5).
+    #[serde(default = "yes")]
+    pub in_overall: bool,
     pub display: Display,
     #[serde(default)]
     pub stages: Vec<Stage>,
 }
 
+fn yes() -> bool {
+    true
+}
+
 /// The detail a member fills in when logging.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Field {
     Pick {
         options: Vec<String>,
+        /// One number per option, for `average` rules (e.g. Giving bands).
+        #[serde(default)]
+        scores: Option<Vec<f64>>,
     },
     Text {
         #[serde(default)]
@@ -92,7 +126,7 @@ pub enum Field {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ActivityType {
     /// Permanent id: retire, never delete or reuse.
@@ -130,11 +164,43 @@ pub struct QuizVerse {
     pub blank: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// One of the four stages every staged area shares (domain §2).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StageInfo {
+    pub name: String,
+    /// One line on the stage's focus, shown on its Library card.
+    pub line: String,
+}
+
+/// A memory verse in the Library (domain §2a).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LibraryVerse {
+    /// The area it belongs to, or e.g. "Graduation".
+    pub label: String,
+    pub reference: String,
+    pub text: String,
+}
+
+/// Library copy that isn't tied to one area.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Library {
+    /// Shown above the Library list of books.
+    #[serde(default)]
+    pub books_note: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct Catalogue {
+    /// Empty, or exactly `STAGES` entries.
+    pub stages: Vec<StageInfo>,
     pub areas: Vec<Area>,
     pub activity_types: Vec<ActivityType>,
     pub quiz_verses: Vec<QuizVerse>,
+    pub library: Library,
+    pub library_verses: Vec<LibraryVerse>,
     pub giving_visible_to_cgl: bool,
 }
 
@@ -175,6 +241,16 @@ pub enum CatalogueError {
     },
     InvalidQuizVerse {
         reference: String,
+    },
+    WrongStageInfoCount {
+        found: usize,
+    },
+    ScoresMismatch {
+        activity_type: String,
+    },
+    NoScores {
+        area: String,
+        activity_type: String,
     },
 }
 
@@ -222,6 +298,18 @@ impl fmt::Display for CatalogueError {
                     "quiz verse {reference:?} must have text containing its blank keyword"
                 )
             }
+            Self::WrongStageInfoCount { found } => {
+                write!(f, "the catalogue lists {found} [[stages]]; it needs none or {STAGES}")
+            }
+            Self::ScoresMismatch { activity_type } => {
+                write!(f, "activity type {activity_type:?} needs one score per option")
+            }
+            Self::NoScores { area, activity_type } => {
+                write!(
+                    f,
+                    "area {area:?} averages {activity_type:?}, which is not a pick with scores"
+                )
+            }
         }
     }
 }
@@ -233,11 +321,17 @@ impl std::error::Error for CatalogueError {}
 struct RawCatalogue {
     #[serde(default)]
     giving_visible_to_cgl: bool,
+    #[serde(default)]
+    stages: Vec<StageInfo>,
     areas: Vec<Area>,
     #[serde(default)]
     activity_types: Vec<ActivityType>,
     #[serde(default)]
     quiz_verses: Vec<QuizVerse>,
+    #[serde(default)]
+    library: Library,
+    #[serde(default)]
+    library_verses: Vec<LibraryVerse>,
 }
 
 impl Catalogue {
@@ -245,9 +339,12 @@ impl Catalogue {
     pub fn parse(text: &str) -> Result<Catalogue, CatalogueError> {
         let raw: RawCatalogue = toml::from_str(text).map_err(|e| CatalogueError::Toml(e.to_string()))?;
         let catalogue = Catalogue {
+            stages: raw.stages,
             areas: raw.areas,
             activity_types: raw.activity_types,
             quiz_verses: raw.quiz_verses,
+            library: raw.library,
+            library_verses: raw.library_verses,
             giving_visible_to_cgl: raw.giving_visible_to_cgl,
         };
         catalogue.validate()?;
@@ -265,6 +362,30 @@ impl Catalogue {
     /// The area an activity type belongs to.
     pub fn area_of(&self, activity_type: &str) -> Option<&str> {
         self.activity_type(activity_type).map(|t| t.area.as_str())
+    }
+
+    /// "Starting Out" for stage 1, or "Stage n" if the catalogue lists no stages.
+    pub fn stage_name(&self, stage: u8) -> String {
+        stage
+            .checked_sub(1)
+            .and_then(|i| self.stages.get(i as usize))
+            .map_or_else(|| format!("Stage {stage}"), |s| s.name.clone())
+    }
+
+    /// The score of a logged value of a pick type with scores (same matching as `has`).
+    pub fn score(&self, activity_type: &str, value: &str) -> Option<f64> {
+        let Some(Field::Pick {
+            options,
+            scores: Some(scores),
+        }) = self.activity_type(activity_type).and_then(|t| t.field.as_ref())
+        else {
+            return None;
+        };
+        let wanted = normalise(value);
+        options
+            .iter()
+            .position(|o| normalise(o) == wanted)
+            .and_then(|i| scores.get(i).copied())
     }
 
     /// True if `area` is hidden from CGLs under the current `giving_visible_to_cgl` setting.
@@ -291,7 +412,22 @@ impl Catalogue {
                 return Err(CatalogueError::DuplicateId(id.clone()));
             }
         }
+        if !self.stages.is_empty() && self.stages.len() != STAGES {
+            return Err(CatalogueError::WrongStageInfoCount {
+                found: self.stages.len(),
+            });
+        }
         for t in &self.activity_types {
+            if let Some(Field::Pick {
+                options,
+                scores: Some(scores),
+            }) = &t.field
+                && scores.len() != options.len()
+            {
+                return Err(CatalogueError::ScoresMismatch {
+                    activity_type: t.id.clone(),
+                });
+            }
             if self.area(&t.area).is_none() {
                 return Err(CatalogueError::UnknownArea {
                     activity_type: t.id.clone(),
@@ -385,7 +521,7 @@ impl Catalogue {
                     value: Some(value),
                 } => {
                     let options = self.activity_type(activity_type).and_then(|t| match &t.field {
-                        Some(Field::Pick { options }) => Some(options),
+                        Some(Field::Pick { options, .. }) => Some(options),
                         _ => None,
                     });
                     if options.is_some_and(|o| !o.contains(value)) {
@@ -393,6 +529,18 @@ impl Catalogue {
                             area: area.id.clone(),
                             activity_type: activity_type.clone(),
                             value: value.clone(),
+                        });
+                    }
+                }
+                Rule::Average { activity_type, .. } => {
+                    let scored = matches!(
+                        self.activity_type(activity_type).and_then(|t| t.field.as_ref()),
+                        Some(Field::Pick { scores: Some(_), .. })
+                    );
+                    if !scored {
+                        problem = Some(CatalogueError::NoScores {
+                            area: area.id.clone(),
+                            activity_type: activity_type.clone(),
                         });
                     }
                 }
@@ -410,7 +558,8 @@ impl Rule {
         self.visit(&mut |r| {
             if let Rule::Count { activity_type, .. }
             | Rule::Distinct { activity_type, .. }
-            | Rule::Has { activity_type, .. } = r
+            | Rule::Has { activity_type, .. }
+            | Rule::Average { activity_type, .. } = r
                 && !out.contains(&activity_type.as_str())
             {
                 out.push(activity_type);
@@ -426,4 +575,9 @@ impl Rule {
             rules.iter().for_each(|r| r.visit(f));
         }
     }
+}
+
+/// Case-insensitive, with runs of spaces collapsed: "  romans   12:1 " == "Romans 12:1".
+pub(crate) fn normalise(value: &str) -> String {
+    value.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
 }

@@ -25,7 +25,7 @@ INSERT INTO events (id, item_id, kind, subject_id, actor_id, source, activity_ty
     ('s4', 's3', 'confirmed', 'daniel', 'grace',  'cgl',    NULL,     NULL,          NULL,         1771545600000, 0, NULL),
     ('s5', 's5', 'submitted', 'daniel', 'daniel', 'member', 'verse',  'Romans 12:1', '2026-09-28', 1790553600000, 1, NULL),
     ('s6', 's6', 'submitted', 'daniel', 'daniel', 'member', 'pnp',    NULL,          '2026-10-02', 1790899200000, 0, NULL),
-    ('s7', 's7', 'submitted', 'daniel', 'daniel', 'member', 'gave',   '5–9% of income', '2026-10-04', 1791072000000, 0, NULL),
+    ('s7', 's7', 'submitted', 'daniel', 'daniel', 'member', 'gave',   '5–7% of income', '2026-10-04', 1791072000000, 0, NULL),
     ('s8', 's8', 'submitted', 'priya',  'priya',  'member', 'verse',  'Philippians 4:6', '2026-10-02', 1790899200000, 1, NULL),
     ('s9', 's8', 'chat_requested', 'priya', 'grace', 'cgl', NULL,     NULL,          NULL,         1791763200000, 0, 'Let’s chat about this one at CG on Friday.'),
     ('s10', 's10', 'submitted', 'marcus', 'grace', 'cgl',   'begin',  'Begin 1',     '2026-10-03', 1791676800000, 0, NULL),

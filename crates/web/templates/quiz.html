@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="page-head"><h1>Verse quiz</h1><a class="btn small ghost" href="/guide"><span class="ic" aria-hidden="true">{{ crate::views::icons::GUIDE|safe }}</span>Guide &amp; rubrics</a></div>
+<div class="page-head"><h1>Verse quiz</h1><a class="btn small ghost" href="/guide"><span class="ic" aria-hidden="true">{{ crate::views::icons::GUIDE|safe }}</span>Guide</a></div>
 <p class="sub">Practise the category verses and memory verses at your own pace. Nothing is graded or ranked.</p>
+{% include "_library_nav.html" %}
 
 <section id="quiz-app" hidden>
   <div class="quiz-modes" role="group" aria-label="Quiz mode">

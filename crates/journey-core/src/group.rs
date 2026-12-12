@@ -5,7 +5,7 @@ use time::Date;
 
 use crate::catalogue::{Catalogue, Display, STAGES};
 use crate::events::Item;
-use crate::journey::{AreaView, area_view};
+use crate::journey::{AreaView, Basis, area_view};
 
 /// One member of the CG: id and the day they joined (used for trend snapshots).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,10 +36,16 @@ pub enum GroupArea {
     },
 }
 
-/// The CG's spread in one category. `items` may hold every member's items; each
-/// member's own are picked out by `subject_id`. `None` for an unknown category or
-/// an empty CG.
-pub fn group_area(catalogue: &Catalogue, area_id: &str, members: &[GroupMember], items: &[Item]) -> Option<GroupArea> {
+/// The CG's spread in one category, on `basis`. `items` may hold every member's
+/// items; each member's own are picked out by `subject_id`. `None` for an unknown
+/// category or an empty CG.
+pub fn group_area(
+    catalogue: &Catalogue,
+    area_id: &str,
+    members: &[GroupMember],
+    items: &[Item],
+    basis: Basis,
+) -> Option<GroupArea> {
     let area = catalogue.area(area_id)?;
     if members.is_empty() {
         return None;
@@ -48,7 +54,7 @@ pub fn group_area(catalogue: &Catalogue, area_id: &str, members: &[GroupMember],
         .iter()
         .map(|m| {
             let own: Vec<Item> = items.iter().filter(|i| i.subject_id == m.id).cloned().collect();
-            area_view(catalogue, area_id, &own).map(|v| (m.id.clone(), v))
+            area_view(catalogue, area_id, &own, basis).map(|v| (m.id.clone(), v))
         })
         .collect::<Option<_>>()?;
     Some(match &area.display {
@@ -94,14 +100,16 @@ pub fn group_area(catalogue: &Catalogue, area_id: &str, members: &[GroupMember],
 /// Design 007: one overall stage per member, the lowest stage reached across
 /// the staged categories ("growth is holistic"). Member-only categories (like
 /// Giving) are excluded so member and CGL overall stages always match without
-/// exposing private data. An area where the member has reached every stage
-/// defined so far doesn't hold them back. `None` if there are no staged areas.
+/// exposing private data, and so are areas with `in_overall = false` (Membership).
+/// An area where the member has reached every stage defined so far doesn't hold
+/// them back. Pass views on `Basis::Carried` (domain §6). `None` if there are no
+/// staged areas.
 pub fn overall_stage(catalogue: &Catalogue, views: &[(String, AreaView)]) -> Option<u8> {
     views
         .iter()
         .filter_map(|(area_id, view)| {
             let area = catalogue.area(area_id)?;
-            if catalogue.is_member_only(area) {
+            if catalogue.is_member_only(area) || !area.in_overall {
                 return None;
             }
             let AreaView::Stages { stage, .. } = view else {
@@ -132,15 +140,17 @@ pub struct CgFocus {
 /// Picks the shared focus from each staged area's spread. Areas are compared by
 /// the share of their defined stages the CG has reached on average, so an area
 /// with fewer defined stages isn't always "room to grow". Ties keep catalogue
-/// order. `None` for a CG smaller than `FOCUS_MIN_MEMBERS`, or when every area
-/// is level (nothing to say).
-pub fn cg_focus(groups: &[(String, GroupArea)], members: usize) -> Option<CgFocus> {
+/// order. Areas with `in_overall = false` are left out. Pass groups on
+/// `Basis::Carried`. `None` for a CG smaller than `FOCUS_MIN_MEMBERS`, or when
+/// every area is level (nothing to say).
+pub fn cg_focus(catalogue: &Catalogue, groups: &[(String, GroupArea)], members: usize) -> Option<CgFocus> {
     if members < FOCUS_MIN_MEMBERS {
         return None;
     }
     let mut shares: Vec<(usize, &str, f64)> = groups
         .iter()
         .enumerate()
+        .filter(|(_, (id, _))| catalogue.area(id).is_some_and(|a| a.in_overall))
         .filter_map(|(i, (id, g))| match g {
             GroupArea::Stages { mean, defined, .. } if *defined > 0 => Some((i, id.as_str(), mean / *defined as f64)),
             _ => None,

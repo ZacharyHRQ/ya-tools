@@ -34,7 +34,7 @@ fn items(entries: &[(&str, &str, Date)]) -> Vec<Item> {
 fn views(cat: &Catalogue, log: &[Item]) -> Vec<(String, AreaView)> {
     cat.areas
         .iter()
-        .map(|a| (a.id.clone(), area_view(cat, &a.id, log).unwrap()))
+        .map(|a| (a.id.clone(), area_view(cat, &a.id, log, Basis::Year(2026)).unwrap()))
         .collect()
 }
 
@@ -43,7 +43,11 @@ fn level_member_has_empty_insights_and_zero_radar() {
     let cat = seed();
     let ins = member_insights(&cat, &views(&cat, &[]), true);
     assert_eq!(ins.scores.len(), 10);
-    assert!(ins.scores.iter().all(|s| s.pct == 0.0));
+    // Membership stage 1 has no requirement (design 015), so it starts at 25%.
+    for s in &ins.scores {
+        let expected = if s.area_id == "membership" { 0.25 } else { 0.0 };
+        assert_eq!(s.pct, expected, "{}", s.area_id);
+    }
     assert!(ins.strengths.is_empty());
     assert!(ins.areas_to_grow.is_empty());
 }
@@ -92,31 +96,43 @@ fn equipping_and_evangelism_reach_stages_three_and_four() {
     eq.push(("equipping_module", "Foundations", d));
     let log = items(&eq);
     assert!(matches!(
-        area_view(&cat, "equipping", &log),
+        area_view(&cat, "equipping", &log, Basis::Year(2026)),
         Some(AreaView::Stages { stage: 3, .. })
     ));
 
     eq.extend(vec![("lesson", "Foundations", d); 7]);
     let log = items(&eq);
     assert!(matches!(
-        area_view(&cat, "equipping", &log),
+        area_view(&cat, "equipping", &log, Basis::Year(2026)),
         Some(AreaView::Stages { stage: 4, .. })
     ));
 
+    // Stage 3 needs 3 invites and 1 invited friend who joined a CG.
     let ev_log = items(&[("invite", "", d), ("invite", "", d), ("invitee_joined", "", d)]);
     assert!(matches!(
-        area_view(&cat, "evangelism", &ev_log),
+        area_view(&cat, "evangelism", &ev_log, Basis::Year(2026)),
+        Some(AreaView::Stages { stage: 2, .. })
+    ));
+    let ev_log = items(&[
+        ("invite", "", d),
+        ("invite", "", d),
+        ("invite", "", d),
+        ("invitee_joined", "", d),
+    ]);
+    assert!(matches!(
+        area_view(&cat, "evangelism", &ev_log, Basis::Year(2026)),
         Some(AreaView::Stages { stage: 3, .. })
     ));
 
     let ev_log4 = items(&[
         ("invite", "", d),
         ("invite", "", d),
+        ("invite", "", d),
         ("invitee_joined", "", d),
         ("invitee_joined", "", d),
     ]);
     assert!(matches!(
-        area_view(&cat, "evangelism", &ev_log4),
+        area_view(&cat, "evangelism", &ev_log4, Basis::Year(2026)),
         Some(AreaView::Stages { stage: 4, .. })
     ));
 }

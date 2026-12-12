@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Library</h1>
+<p class="sub">See what to expect at each of the four stages.</p>
+{% include "_library_nav.html" %}
+<ul class="stage-grid stagger">
+{% for s in stages %}
+<li><a href="/library/stages/{{ s.n }}"><article class="stage-card">
+  <span class="stage-pill">Stage {{ s.n }}</span>
+  <h2>{{ s.name }}</h2>
+  <p>{{ s.line }}</p>
+</article></a></li>
+{% endfor %}
+</ul>
+<p class="muted lib-foot">Stages are points on a road, not ranks. Tap a stage to see what it looks like in every area.</p>
+{% endblock %}

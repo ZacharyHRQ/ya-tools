@@ -25,12 +25,14 @@ code + tests → PR
 | 007 | Member dashboard: overall stage + shared CG focus (cumulative points chart skipped) | building (deployed to dev) | 004 |
 | 008 | CGL group view: members by stage per area + dot strip with CG average | building (deployed to dev) | 004 |
 | 009 | Per-member radar + insights (strengths & areas to grow) | building (deployed to dev) | 007 |
-| 010 | Admin: CGs, CGL assignments & accounts *(cycles dropped)* | not started (Admin-only model agreed 2026-11-27; deferred with 001) | 001 |
+| 010 | Admin: CGs, CGL assignments & accounts *(cycles dropped)* | merged into 017 (2026-12-04: the zone leader is the admin) | 001 |
 | 011 | Reflections: private or shared with the CG (defaults to shared 2026-11-27) | building (deployed to dev; needs pastor sign-off) | 004 |
 | 012 | Member goals (month and year) | building (deployed to dev) | 004 |
 | 013 | CG trend over time (CGL only, no individuals; rolling 6-month window) | building (deployed to dev; pastor still to answer Q7) | 008 |
-| 015 | Library: milestone stages, memory verses, books to read (Library tab replaces Quiz) | intent: accepted 2026-11-30 (follow `Milestone Library.docx`; domain doc updated) | 002 |
-| 016 | Per-year counting for Giving, Prayer and Equipping (calendar year; Giving averages band values) | intent: accepted 2026-11-30 | 002, 015 |
+| 015 | Library: milestone stages, memory verses, books to read (Library tab replaces Quiz) | building (design `015-library-and-per-year.md` accepted, plan approved 2026-11-30) | 002 |
+| 016 | Per-year counting for Giving, Prayer and Equipping (calendar year; Giving averages band values) | building (with 015; plan in `work/015-milestone-library/plan.md`) | 002, 015 |
+| 017 | Zone leader role: sees every YA CG, verifies CGLs, manages accounts (absorbs 010), corrections *(contradicts brief: no views above CGL)* | intent: draft (scope answered 2026-12-04; needs pastor sign-off on anchor changes) | 001 |
+| 018 | Home page: log first, lead with progress; insights only when meaningful; one name for "not started" *(changes domain §5 insights rule)* | intent: draft (2026-12-05, from UX walk-through) | 007, 009 |
 
 Status values: `intent: draft` → `intent: accepted` → `spec: draft` →
 `spec: accepted` → `plan: approved` → `building` → `in review` → `done`.

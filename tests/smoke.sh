@@ -84,10 +84,11 @@ ok "CUJ3b let's chat keeps it open with a note"
 
 # CUJ 4: member logs giving; double-tap safe and visible only to the member
 key4="k$RANDOM$RANDOM"
-r=$(post joanna /log for=joanna type=gave "value=5–9% of income" "date=$TODAY" "request_key=$key4")
+r=$(post joanna /log for=joanna type=gave "value=5–7% of income" "date=$TODAY" "request_key=$key4")
 [[ "$r" == 303*"m=logged" ]] || fail "CUJ4 first giving: $r"
-post joanna /log for=joanna type=gave "value=5–9% of income" "date=$TODAY" "request_key=$key4" >/dev/null # double tap
-expect_contains "$(get joanna /)" "5–9% of income" "CUJ4 giving card"
+post joanna /log for=joanna type=gave "value=5–7% of income" "date=$TODAY" "request_key=$key4" >/dev/null # double tap
+expect_contains "$(get joanna /areas/giving?for=joanna)" "5–7% of income" "CUJ4 giving entry shows its band"
+expect_contains "$(get joanna /)" "giving entr" "CUJ4 giving card counts this year's entries"
 ok "CUJ4 giving logs percentage band and is double-tap safe"
 
 # CUJ 5: fixing a mistake
@@ -121,7 +122,11 @@ ok "CUJ7 other people get 404, and Giving stays private"
 # Revision 1 (feedback 2026-10-30): guide, tabs, reflections, delete
 first=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' -H "Cookie: dev_person=daniel" "$BASE/")
 [[ "$first" == 303*"/guide?first=1" ]] || fail "first visit should open the guide: $first"
-expect_contains "$(get daniel /guide)" "Before you begin" "guide shows the disclaimer"
+guide=$(get daniel /guide)
+expect_contains "$guide" "Ephesians 4:20–24" "guide opens with the team's verse"
+expect_contains "$guide" "Giving, Prayer and Equipping restart on 1 January" "guide explains per-year areas"
+expect_contains "$guide" "Becoming a Multiplying Disciple" "guide lists the stages from the catalogue"
+expect_contains "$guide" "covers 10 areas" "guide counts the areas from the catalogue"
 ok "first visit opens the welcome guide"
 
 expect_contains "$(get daniel /)" ">My log<" "member tabs"
@@ -131,12 +136,12 @@ ok "tabs match the role"
 
 thought="Grateful for this verse $RANDOM"
 expect_contains "$(get daniel "/log?for=daniel&type=book")" 'value="cg" checked' "reflection defaults to Share with my CG"
-post daniel /log for=daniel type=book value=Ruth "date=$TODAY" "reflection=$thought" share=private "request_key=k$RANDOM$RANDOM" >/dev/null
+post daniel /log for=daniel type=book value=Joshua "date=$TODAY" "reflection=$thought" share=private "request_key=k$RANDOM$RANDOM" >/dev/null
 expect_contains "$(get daniel /mylog)" "$thought" "member sees own reflection"
 expect_missing "$(get grace /areas/word?for=daniel)" "$thought" "CGL must not see a private reflection"
 ok "reflections default to shared; private stays private to the member"
 
-idd=$(item_id "$(get daniel /mylog)" "Read a book of the Bible – Ruth" delete || true)
+idd=$(item_id "$(get daniel /mylog)" "Read a book of the Bible – Joshua" delete || true)
 [[ -n "$idd" ]] || fail "no Delete on My log"
 r=$(post daniel "/items/$idd/delete" back=/mylog)
 [[ "$r" == 303*"m=deleted" ]] || fail "delete: $r"
@@ -195,8 +200,8 @@ ok "overall stage, direct summary logging, and CG by category checks pass"
 # Design 011: reflections shared with the CG
 shared="Shared thought $RANDOM"
 private="Private thought $RANDOM"
-post samuel /log for=samuel type=book value=Jonah "date=$TODAY" "reflection=$shared" share=cg "request_key=k$RANDOM$RANDOM" >/dev/null
-post samuel /log for=samuel type=book value=Ruth "date=$TODAY" "reflection=$private" share=private "request_key=k$RANDOM$RANDOM" >/dev/null
+post samuel /log for=samuel type=book value=Acts "date=$TODAY" "reflection=$shared" share=cg "request_key=k$RANDOM$RANDOM" >/dev/null
+post samuel /log for=samuel type=book value=Romans "date=$TODAY" "reflection=$private" share=private "request_key=k$RANDOM$RANDOM" >/dev/null
 expect_contains "$(get priya /cg)" "$shared" "CG member sees a shared reflection"
 expect_contains "$(get grace /cg)" "$shared" "CGL sees a shared reflection"
 expect_contains "$(get grace /areas/word?for=samuel)" "$shared" "CGL sees it on the member's area page"
@@ -236,5 +241,34 @@ expect_contains "$quiz" "Verse quiz" "quiz heading shown"
 expect_contains "$quiz" "Psalm 119:105" "quiz includes Word verse"
 expect_contains "$quiz" "Hebrews 10:24–25" "quiz includes Membership verse"
 ok "verse quiz tab loads with seeded verses"
+
+# Design 015: the Library replaces the Quiz tab
+lib=$(get daniel /library)
+expect_contains "$lib" 'href="/library" class="on" aria-current="page"' "Library tab is current"
+expect_missing "$lib" '>Quiz</a></nav>' "the Quiz tab is gone from the main tabs"
+expect_contains "$lib" "Starting Out" "stage 1 card"
+expect_contains "$lib" "Becoming a Multiplying Disciple" "stage 4 card"
+expect_contains "$lib" 'href="/library/stages/2"' "stage cards link to their stage"
+stage=$(get daniel /library/stages/2)
+expect_contains "$stage" "Growing in Devotion" "stage 2 page names the stage"
+expect_contains "$stage" "Be baptised." "stage 2 lists Membership"
+expect_contains "$stage" "Invite two friends." "stage 2 lists Evangelism"
+[[ "$(status daniel /library/stages/5)" == "404" ]] || fail "there is no stage 5"
+expect_contains "$(get daniel /library/verses)" "Psalm 23:6" "Library lists the Graduation verse"
+books=$(get grace /library/books)
+expect_contains "$books" "Joshua" "Library lists the books"
+expect_contains "$books" "Matthew" "Library lists the Gospels"
+expect_contains "$(get daniel /quiz)" 'aria-label="Library"' "the quiz sits inside the Library"
+r=$(post daniel /log for=daniel type=book value=Jonah "date=$TODAY" "request_key=k$RANDOM$RANDOM")
+[[ "$r" != 303*"m=logged"* ]] || fail "books outside the Library list are refused: $r"
+ok "Library: stages, stage pages, verses, books and quiz"
+
+# Design 016: per-year areas show a stage for each year
+prayer=$(get daniel /areas/prayer?for=daniel)
+expect_contains "$prayer" "By year" "per-year area lists years"
+expect_contains "$prayer" "$(date +%Y) · this year" "this year is marked"
+expect_missing "$(get daniel /areas/word?for=daniel)" "By year" "all-time areas have no year list"
+expect_contains "$(get daniel /)" "This year" "per-year cards say which year they count"
+ok "per-year areas: by-year list and this-year cards"
 
 echo "all $PASS checks passed"

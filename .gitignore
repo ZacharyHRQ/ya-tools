@@ -28,3 +28,6 @@ crates/web/build/
 .pr-agent-venv/
 review.md
 description.md
+
+# Local-dev UI annotation overlay (tools/ui-annotate.js)
+tools/

@@ -131,7 +131,7 @@ impl Log {
     }
 
     fn view(&self, subject: &str, area: &str) -> AreaView {
-        area_view(&self.cat, area, &self.items_of(subject)).expect("known area")
+        area_view(&self.cat, area, &self.items_of(subject), Basis::Year(2026)).expect("known area")
     }
 
     fn stage(&self, subject: &str, area: &str) -> u8 {
@@ -469,7 +469,7 @@ fn equipping_stops_where_stages_are_still_being_defined() {
             Date::from_calendar_date(2026, time::Month::March, day).unwrap(),
         );
     }
-    match area_view(&cat, "word", &log.items_of(DANIEL)) {
+    match area_view(&cat, "word", &log.items_of(DANIEL), Basis::Year(2026)) {
         Some(AreaView::Stages {
             stage, being_defined, ..
         }) => {
@@ -503,52 +503,43 @@ fn serving_uses_values() {
 }
 
 #[test]
-fn membership_is_yes_or_no() {
+fn membership_stages_follow_baptism() {
+    // Domain §2 (2026-11-30): Stage 1 needs nothing; Stages 2–4 need baptism.
     let mut log = Log::new();
-    assert_eq!(
-        log.view(DANIEL, "membership"),
-        AreaView::YesNo {
-            yes: false,
-            label: "Not yet baptised".into()
-        }
-    );
+    assert_eq!(log.stage(DANIEL, "membership"), 1);
     log.member(DANIEL, "baptised", "", date!(2026 - 04 - 05));
-    assert_eq!(
-        log.view(DANIEL, "membership"),
-        AreaView::YesNo {
-            yes: true,
-            label: "Baptised".into()
-        }
-    );
+    assert_eq!(log.stage(DANIEL, "membership"), 4);
 }
 
 // ------------------------------------------------------------------ giving
 
 #[test]
-fn giving_uses_income_bands_and_stages() {
+fn giving_uses_the_years_average_band() {
+    // Domain §6 (2026-12-04): bands score 2.5 / 6 / 8 / 10; Stage 2 needs an
+    // average of at least 5, Stage 3 at least 7, Stage 4 at least 10.
     let mut log = Log::new();
     log.member(DANIEL, "gave", "<5% of income", date!(2026 - 01 - 15));
-    assert_eq!(log.stage(DANIEL, "giving"), 1);
+    assert_eq!(log.stage(DANIEL, "giving"), 1, "any band this year");
 
     let wrong = log.member(DANIEL, "gave", "≥10% of income", date!(2026 - 02 - 01));
     log.act(&wrong, EventKind::Voided, DANIEL, Some("Logged by mistake"));
-    assert_eq!(log.stage(DANIEL, "giving"), 1, "voided entry does not raise stage");
+    assert_eq!(log.stage(DANIEL, "giving"), 1, "voided entry is not averaged");
 
-    log.member(DANIEL, "gave", "<5% of income", date!(2026 - 03 - 15));
-    log.member(DANIEL, "gave", "<5% of income", date!(2026 - 04 - 15));
-    assert_eq!(log.stage(DANIEL, "giving"), 2);
+    log.member(DANIEL, "gave", "7–9% of income", date!(2026 - 03 - 15));
+    assert_eq!(log.stage(DANIEL, "giving"), 2, "(2.5 + 8) / 2 = 5.25");
 
-    log.member(DANIEL, "gave", "5–9% of income", date!(2026 - 05 - 01));
-    assert_eq!(log.stage(DANIEL, "giving"), 3);
+    log.member(DANIEL, "gave", "≥10% of income", date!(2026 - 04 - 15));
+    log.member(DANIEL, "gave", "≥10% of income", date!(2026 - 05 - 15));
+    assert_eq!(log.stage(DANIEL, "giving"), 3, "(2.5 + 8 + 10 + 10) / 4 = 7.6");
 
-    log.member(DANIEL, "gave", "≥10% of income", date!(2026 - 06 - 01));
-    assert_eq!(log.stage(DANIEL, "giving"), 4);
+    log.member(PRIYA, "gave", "≥10% of income", date!(2026 - 06 - 01));
+    assert_eq!(log.stage(PRIYA, "giving"), 4, "an average of 10");
 }
 
 #[test]
 fn giving_never_waits_for_confirmation() {
     let mut log = Log::new();
-    let id = log.member(DANIEL, "gave", "5–9% of income", date!(2026 - 10 - 01));
+    let id = log.member(DANIEL, "gave", "5–7% of income", date!(2026 - 10 - 01));
     assert_eq!(log.item(&id).state, ItemState::Counts);
 }
 

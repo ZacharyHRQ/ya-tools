@@ -43,19 +43,20 @@
     --r-sm: 8px;
     --r-md: 12px;
     --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    --serif: Georgia, "Times New Roman", serif;
+    --serif: ui-serif, Charter, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+    --shadow-lift: rgba(31, 42, 36, 0.10);
   }
   * { box-sizing: border-box; }
   html { -webkit-tap-highlight-color: transparent; overflow-x: clip; caret-color: var(--green); }
   body { margin: 0; overflow-x: clip; background: var(--backdrop); font: 16px/1.5 var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
   ::selection { background: var(--green-soft); color: var(--ink); }
-  .app { max-width: 440px; margin: 0 auto; min-height: 100dvh; background: var(--paper); padding: var(--s4) var(--s4) var(--s6); }
+  .app { overflow-wrap: break-word; max-width: 440px; margin: 0 auto; min-height: 100dvh; background: var(--paper); padding: var(--s4) var(--s4) var(--s6); }
   h1, h2, h3 { font-family: var(--serif); font-weight: 600; margin: 0; letter-spacing: -0.02em; text-wrap: balance; overflow-wrap: break-word; min-width: 0; }
   h1 { font-size: 24px; line-height: 1.2; }
   h2 { font-size: 18px; margin: var(--s5) 0 var(--s2); }
   h3 { font-size: 16px; }
   p { max-width: 65ch; }
-  a { color: var(--green); }
+  a { color: var(--green); text-underline-offset: 3px; text-decoration-thickness: 1px; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); transition: text-decoration-color 160ms ease; }
   .ic { display: inline-flex; flex: none; }
   .ic svg { width: 18px; height: 18px; }
   .foot .ic svg { width: 14px; height: 14px; }
@@ -77,7 +78,8 @@
   .card { display: block; text-decoration: none; color: inherit; border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s4); margin-bottom: var(--s3); background: var(--surface); }
   .card-h { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); }
   .card-h h2, .card-h h3 { font-size: 16px; margin: 0; }
-  .tag { font-size: 11px; color: var(--amber); background: var(--amber-soft); border-radius: var(--r-sm); padding: var(--s1) var(--s2); white-space: nowrap; }
+  .card-h .name { font-weight: 600; }
+  .tag { font-size: 11px; color: var(--amber); background: var(--amber-soft); border-radius: 999px; padding: var(--s1) var(--s2); white-space: nowrap; }
   .path { display: flex; align-items: center; margin: var(--s3) 0 var(--s2); }
   .stage-node { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--green); background: var(--surface); flex: none; }
   .stage-node.on { background: var(--green); }
@@ -94,11 +96,14 @@
   .verse-ref { font-size: 12px; color: var(--muted); margin-top: var(--s1); }
   .row { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s3); padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
   .row:last-child { border-bottom: 0; }
-  .row-main { flex: 1; min-width: 0; }
+  .row-main, .row > div { flex: 1; min-width: 0; }
+  /* Member-typed text (goals, entries, notes) can be one long word: break it inside the card.
+   * .app breaks any overflowing word; the flex-row texts below also shrink to fit. */
+  .what, .note, .reflection, .detail, .meta { overflow-wrap: anywhere; min-width: 0; }
   .struck .what { text-decoration: line-through; color: var(--muted); }
   .meta-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2); margin-top: var(--s1); }
   .meta-area { font-size: 12px; font-weight: 600; color: var(--green); }
-  .chip { font-size: 11px; border-radius: var(--r-sm); padding: var(--s1) var(--s2); white-space: nowrap; }
+  .chip { font-size: 11px; border-radius: 999px; padding: var(--s1) var(--s2); white-space: nowrap; }
   .chip.counts { background: var(--green-soft); color: var(--green); }
   .chip.wait { background: var(--amber-soft); color: var(--amber); }
   .chip.gone { background: var(--sunk); color: var(--muted); }
@@ -124,7 +129,7 @@
   .trendchart .bar { fill: var(--line); }
   .trendchart .growth { fill: none; stroke: var(--green); stroke-width: 2; }
   .trendchart .gdot { fill: var(--green); }
-  .trendchart .tick { fill: var(--muted); font-size: 10px; }
+  .trendchart .tick { fill: var(--muted); font-size: 11px; }
   .key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; }
   .key.bar { background: var(--line); }
   .key.line { background: var(--green); height: 3px; vertical-align: 2px; }
@@ -215,10 +220,6 @@
   .summary-log { justify-content: flex-start; text-align: left; }
   .summary-foot { margin-top: var(--s2); }
 
-  .rubric-list { list-style: none; margin: 0; padding: 0 var(--s4) var(--s3); font-size: 14px; }
-  .rubric-list li { padding: var(--s2) 0; border-top: 1px solid var(--line); }
-  .rubric-list li:first-child { border-top: 0; }
-  .rubric-note { padding: 0 var(--s4) var(--s3); }
 
   /* Quiz */
   .quiz-modes { display: flex; gap: var(--s2); margin-bottom: var(--s3); }
@@ -238,7 +239,7 @@
   .quiz-feedback.nudge { background: var(--amber-soft); color: var(--amber); }
   .quiz-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); margin-top: var(--s3); }
   .pill-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2); }
-  .pill-list li { font-size: 13px; padding: var(--s1) var(--s2); border-radius: 999px; border: 1px solid var(--line); background: var(--surface); }
+  .pill-list li { max-width: 100%; overflow-wrap: anywhere; font-size: 13px; padding: var(--s1) var(--s2); border-radius: 999px; border: 1px solid var(--line); background: var(--surface); }
 
   /* Design 009: Radar */
   .radar-card h2 { font-size: 16px; margin: 0; }
@@ -247,7 +248,7 @@
   .radarchart .spoke { stroke: var(--line); stroke-width: 1; }
   .radarchart .rpoly { fill: var(--green-soft); fill-opacity: .75; stroke: var(--green); stroke-width: 2; }
   .radarchart .rdot-pt { fill: var(--green); }
-  .radarchart .rlabel { fill: var(--muted); font-size: 10px; }
+  .radarchart .rlabel { fill: var(--muted); font-size: 11px; }
   .insights { font-size: 14px; margin-top: var(--s2); display: grid; gap: var(--s1); }
 
   /* Buttons */
@@ -288,7 +289,7 @@
 
   /* Your week: check-in and one-tap logging on the member's own journey. */
   .week { display: flex; flex-direction: column; gap: var(--s3); margin-bottom: var(--s4); }
-  .quick { display: flex; align-items: center; gap: var(--s2); overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--s4)); padding: var(--s1) var(--s4); }
+  .quick { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); display: flex; align-items: center; gap: var(--s2); overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--s4)); padding: var(--s1) var(--s4); }
   .quick::-webkit-scrollbar { display: none; }
   .quick .meta { flex: none; }
   .pill { flex: none; white-space: nowrap; font: inherit; font-size: 13px; font-weight: 600; min-height: 36px; padding: 0 var(--s3); border-radius: 999px; border: 1px solid var(--green); background: var(--surface); color: var(--green); cursor: pointer; transition: transform 160ms var(--ease-out), background-color 160ms ease, color 160ms ease, border-color 160ms ease; }
@@ -318,7 +319,36 @@
   .install p { margin: 0; }
   .install p + p { margin-top: var(--s2); }
 
+  /* Design 015: Library. One nav, aria-current marks the section (fill, not colour alone). */
+  .lib-nav ul { list-style: none; margin: 0 0 var(--s4); padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2); }
+  .lib-nav a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s3); border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 600; text-decoration: none; }
+  .lib-nav a[aria-current="page"] { background: var(--green); border-color: var(--green); color: var(--on-accent); }
+  .stage-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); gap: var(--s3); }
+  .stage-grid a { display: block; height: 100%; color: inherit; text-decoration: none; border-radius: var(--r-md); }
+  .stage-card { height: 100%; display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); transition: transform 160ms var(--ease-out), background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease; }
+  .stage-card h2 { font-size: 16px; line-height: 1.25; margin: 0; }
+  .stage-card p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+  .stage-grid a:active .stage-card { transform: scale(0.985); background-color: var(--sunk); }
+  .lib-foot { margin-top: var(--s4); }
+  .lib-title { margin-top: var(--s2); }
+  .lib-h { font-size: 16px; margin: 0 0 var(--s2); }
+  .expect { margin: 0; }
+  .expect div { padding: var(--s2) 0; border-top: 1px solid var(--line); }
+  .expect div:first-child { border-top: 0; padding-top: 0; }
+  .expect dt { font-weight: 700; font-size: 14px; }
+  .expect dd { margin: var(--s1) 0 0; font-size: 14px; color: var(--ink); }
+  .lib-pager { display: flex; justify-content: space-between; gap: var(--s2); }
+  .verse-card h2 { font-size: 16px; margin: 0; }
+  .verse-card blockquote { margin-left: 0; margin-right: 0; }
+  .verse-card blockquote p { margin: 0; }
+  .by-year { margin-top: var(--s3); }
+  .by-year .muted { margin: var(--s2) 0 0; }
+
   .guide h2 { margin-top: var(--s5); }
+  .guide h3 { margin: var(--s4) 0 var(--s1); }
+  .guide ul { padding-left: var(--s5); }
+  .guide-verse { margin: var(--s3) 0 var(--s4); padding-left: var(--s3); border-left: 2px solid var(--green-soft); }
+  .guide-verse p { margin: 0; }
   .guide li { margin-bottom: var(--s2); }
   .foot { font-size: 12px; color: var(--muted); text-align: center; margin: var(--s6) auto 0; }
   .foot p { margin: 0 auto; }
@@ -328,11 +358,11 @@
 
   /* Press feedback and disabled states across all interactive controls. */
   a, button, summary { touch-action: manipulation; }
-  .card, .pick a, .btn, .linkbtn, nav.tabs a, .overview a, details.area > summary {
-    transition: transform 160ms var(--ease-out), background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+  a.card, .pick a, .btn, .linkbtn, nav.tabs a, .overview a, details.area > summary {
+    transition: transform 160ms var(--ease-out), background-color 160ms ease, color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
   }
   .btn:active:not(:disabled), .linkbtn:active:not(:disabled) { transform: scale(0.97); }
-  .card:active, .pick a:active, .overview a:active, details.area > summary:active { transform: scale(0.985); background-color: var(--sunk); }
+  a.card:active, .pick a:active, .overview a:active, details.area > summary:active { transform: scale(0.985); background-color: var(--sunk); }
   nav.tabs a:active { background-color: var(--sunk); }
   .btn:disabled, .btn[disabled], .pill:disabled, .pill[disabled] {
     background-color: var(--sunk);
@@ -344,10 +374,11 @@
   [aria-busy="true"] { cursor: progress; }
 
   @media (hover:hover) and (pointer:fine) {
-    .card:hover, .pick a:hover { border-color: var(--line-strong); }
+    a.card:hover, .pick a:hover, .stage-grid a:hover .stage-card { border-color: var(--line-strong); transform: translateY(-2px); box-shadow: 0 6px 16px var(--shadow-lift); }
+    a:hover { text-decoration-color: currentColor; }
     .overview a:hover, details.area > summary:hover { background-color: var(--sunk); }
     nav.tabs a:hover { color: var(--ink); }
-    .btn:hover:not(:disabled) { background-color: var(--green-hover); border-color: var(--green-hover); }
+    .btn:hover:not(:disabled) { background-color: var(--green-hover); border-color: var(--green-hover); transform: translateY(-1px); }
     .btn.ghost:hover:not(:disabled) { background-color: var(--green-soft); border-color: var(--green); }
     .choice-btn:hover:not(:disabled) { border-color: var(--green); background-color: var(--sunk); }
     input:not([type="checkbox"]):not([type="radio"]):hover, select:hover, textarea:hover { border-color: var(--line-strong); }
@@ -371,8 +402,10 @@
     .stagger > *, .flash { animation: none; }
     .pill, .check, .check .box, .choice-btn, .strip .gdot, .summary-item > summary { transition: none; }
     .js #busy.on { transition: none; }
-    .card, .pick a, .btn, .linkbtn, .overview a, details.area > summary, details.area > summary .ic, .summary-item .chev { transition: none; }
-    .card:active, .pick a:active, .overview a:active, .btn:active:not(:disabled), .linkbtn:active:not(:disabled), .choice-btn:active:not(:disabled) { transform: none; }
+    a, a.card, .pick a, .btn, .linkbtn, .overview a, details.area > summary, details.area > summary .ic, .summary-item .chev, .stage-card { transition: none; }
+    a.card:hover, .pick a:hover, .stage-grid a:hover .stage-card, .btn:hover:not(:disabled) { transform: none; }
+    .stage-grid a:active .stage-card { transform: none; }
+    a.card:active, .pick a:active, .overview a:active, .btn:active:not(:disabled), .linkbtn:active:not(:disabled), .choice-btn:active:not(:disabled) { transform: none; }
   }
   @view-transition { navigation: auto; }
 </style>
@@ -387,7 +420,7 @@
 {% if !chrome.tabs.is_empty() %}<nav class="tabs" aria-label="Main">{% for t in chrome.tabs %}<a href="{{ t.href }}"{% if t.active %} class="on" aria-current="page"{% endif %}><span class="ic" aria-hidden="true">{{ t.icon|safe }}</span>{{ t.label }}</a>{% endfor %}</nav>{% endif %}
 {% if let Some(flash) = chrome.flash %}<div class="flash" role="status">{{ flash }}</div>{% endif %}
 {% block content %}{% endblock %}
-<footer class="foot"><p>A tool for discipleship, not a competition or a measure of faith. Only you and your CGL can see your journey.</p>{% if !chrome.tabs.is_empty() %}<p class="foot-links"><a class="foot-guide" href="/guide"><span class="ic" aria-hidden="true">{{ crate::views::icons::GUIDE|safe }}</span>Guide &amp; rubrics</a></p>{% endif %}</footer>
+<footer class="foot"><p>A tool for discipleship, not a competition or a measure of faith. Only you and your CGL can see your journey.</p>{% if !chrome.tabs.is_empty() %}<p class="foot-links"><a class="foot-guide" href="/guide"><span class="ic" aria-hidden="true">{{ crate::views::icons::GUIDE|safe }}</span>Guide</a></p>{% endif %}</footer>
 </main>
 <script>
   // Progressive enhancement: pages work without this; it only shows that a tap registered.
