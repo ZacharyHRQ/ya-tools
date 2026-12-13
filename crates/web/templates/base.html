@@ -100,6 +100,9 @@
   .verse-ref { font-size: 12px; color: var(--muted); margin-top: var(--s1); }
   .row { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s3); padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
   .row:last-child { border-bottom: 0; }
+  /* An entry with a status tag: tag on its own line above, so the entry and its reflection get the full width. */
+  .row:has(> .chip) { flex-direction: column; gap: var(--s2); }
+  .row > .chip { order: -1; align-self: flex-start; }
   .row-main, .row > div { flex: 1; min-width: 0; }
   /* Member-typed text (goals, entries, notes) can be one long word: break it inside the card.
    * .app breaks any overflowing word; the flex-row texts below also shrink to fit. */
