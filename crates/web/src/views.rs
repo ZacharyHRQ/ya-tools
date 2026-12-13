@@ -43,6 +43,11 @@ pub mod icons {
     pub const COMPASS: &str = include_str!("../templates/icons/compass.svg");
     pub const SPARKLES: &str = include_str!("../templates/icons/sparkles.svg");
     pub const LOG_OUT: &str = include_str!("../templates/icons/log-out.svg");
+    pub const HEART: &str = include_str!("../templates/icons/heart.svg");
+    pub const GLOBE: &str = include_str!("../templates/icons/globe.svg");
+    pub const MESSAGE: &str = include_str!("../templates/icons/message-circle.svg");
+    pub const FLAME: &str = include_str!("../templates/icons/flame.svg");
+    pub const AWARD: &str = include_str!("../templates/icons/award.svg");
 }
 
 pub struct Card {
@@ -109,6 +114,33 @@ pub struct BadgeView {
     pub earned: bool,
 }
 
+pub struct StoryChapter {
+    pub number: u8,
+    pub reached_stage: u8,
+    pub title: String,
+    pub tagline: String,
+    pub companion_msg: String,
+    pub progress_pct: u8,
+    pub progress_label: String,
+}
+
+pub struct TrailNode {
+    pub area_id: String,
+    pub area_name: String,
+    pub short_name: String,
+    pub lane_class: &'static str,
+    pub status: &'static str,
+    pub stage_label: String,
+    pub verse_text: String,
+    pub verse_ref: String,
+    pub next_step: String,
+    pub log_href: String,
+    pub log_label: String,
+    pub area_href: String,
+    pub private_only: bool,
+    pub icon_svg: &'static str,
+}
+
 #[derive(Template)]
 #[template(path = "journey.html")]
 pub struct JourneyPage {
@@ -117,8 +149,11 @@ pub struct JourneyPage {
     pub subtitle: String,
     pub log_href: String,
     pub back_href: Option<String>,
-    /// The viewer's own journey: action-first layout, private goals, rhythm & badges.
+    /// The viewer's own journey: action-first layout, storyline chapter & trail, private goals, rhythm & badges.
     pub own: bool,
+    pub rhythm_pill: Option<String>,
+    pub story: Option<StoryChapter>,
+    pub trail: Vec<TrailNode>,
     pub quick: Vec<QuickLog>,
     /// Recent stage-up celebration moments (past 7 days).
     pub stage_ups: Vec<StageUpRow>,

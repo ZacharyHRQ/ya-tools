@@ -1,10 +1,43 @@
 {% extends "base.html" %}
 {% block content %}
 {% if let Some(back) = back_href %}<p><a href="{{ back }}">Back</a></p>{% endif %}
-<div class="page-head"><h1>{{ heading }}</h1><a class="btn small ghost" href="/guide"><span class="ic" aria-hidden="true">{{ crate::views::icons::GUIDE|safe }}</span>Guide</a></div>
+<div class="page-head">
+  <h1>{{ heading }}</h1>
+  <div class="head-pills">
+    {% if let Some(rp) = rhythm_pill %}<a class="rhythm-pill" href="#rhythm">{{ rp }}</a>{% endif %}
+    <a class="btn small ghost" href="/guide"><span class="ic" aria-hidden="true">{{ crate::views::icons::GUIDE|safe }}</span>Guide</a>
+  </div>
+</div>
 <p class="sub">{{ subtitle }}</p>
 
 {% if own %}
+{% if let Some(s) = story %}
+<section class="story-hero" aria-label="Your chapter on the Brighton Road">
+  <div class="story-top">
+    <div>
+      <span class="chapter-pill">Chapter {{ s.number }} of 4</span>
+      <h2>{{ s.title }}</h2>
+      <p class="story-tagline">{{ s.tagline }}</p>
+    </div>
+    <div class="chapter-emblem" data-stage="{{ s.reached_stage }}" aria-hidden="true">
+      <svg viewBox="0 0 64 64" width="56" height="56">
+        <circle cx="32" cy="32" r="28" fill="var(--surface)" stroke="var(--green)" stroke-width="2" stroke-opacity="0.24"/>
+        <path d="M32 48V20" fill="none" stroke="var(--green)" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M32 38c-7 0-11-4-11-10c6 0 11 4 11 10Z" fill="{% if s.number >= 1 %}var(--green-soft){% else %}none{% endif %}" stroke="var(--green)" stroke-width="1.8"/>
+        <path d="M32 32c7 0 11-4 11-10c-6 0-11 4-11 10Z" fill="{% if s.number >= 2 %}var(--green-soft){% else %}none{% endif %}" stroke="var(--green)" stroke-width="1.8"/>
+        <circle cx="32" cy="17" r="4.5" fill="{% if s.number >= 3 %}var(--green){% else %}var(--surface){% endif %}" stroke="var(--green)" stroke-width="1.8"/>
+        {% if s.number >= 4 %}<circle cx="32" cy="17" r="8" fill="none" stroke="var(--amber)" stroke-width="1.6" stroke-dasharray="2 3"/>{% endif %}
+      </svg>
+    </div>
+  </div>
+  <div class="companion-bubble"><span class="ic" aria-hidden="true">{{ crate::views::icons::SPROUT|safe }}</span><span>{{ s.companion_msg }}</span></div>
+  <div class="chapter-meter">
+    <div class="chapter-bar" role="img" aria-label="{{ s.progress_label }}"><div class="chapter-fill" style="width: {{ s.progress_pct }}%;"></div></div>
+    <div class="meta">{{ s.progress_label }}</div>
+  </div>
+</section>
+{% endif %}
+
 {% if !stage_ups.is_empty() %}
 <section class="celebrate" aria-label="Recent milestones">
   <span class="ic" aria-hidden="true">{{ crate::views::icons::SPARKLES|safe }}</span>
@@ -30,44 +63,73 @@
   </div>
 </section>
 
+{% if !trail.is_empty() %}
+<section class="card story-trail-card" aria-label="Your stepping-stone trail">
+  <div class="card-h">
+    <h2>{% if !growing.is_empty() %}Where you’re growing{% else %}First steps ahead{% endif %}</h2>
+    <span class="meta">Tap a stone</span>
+  </div>
+  <ol class="trail-list" aria-label="Categories along your trail">
+    {% for n in trail %}
+    <li class="trail-step {{ n.lane_class }} is-{{ n.status }}">
+      {% if n.status == "current" %}<span class="trail-badge-float" aria-hidden="true">Next step</span>{% endif %}
+      <button
+        type="button"
+        class="trail-node is-{{ n.status }}"
+        data-area-id="{{ n.area_id }}"
+        data-area-name="{{ n.area_name }}"
+        data-stage="{{ n.stage_label }}"
+        data-verse="{{ n.verse_text }}"
+        data-verse-ref="{{ n.verse_ref }}"
+        data-next="{{ n.next_step }}"
+        data-log-href="{{ n.log_href }}"
+        data-log-label="{{ n.log_label }}"
+        data-area-href="{{ n.area_href }}"
+        data-private="{% if n.private_only %}1{% else %}0{% endif %}"
+        aria-label="{{ n.area_name }} · {{ n.stage_label }}">
+        <span class="trail-ring" aria-hidden="true">{{ n.icon_svg|safe }}</span>
+        {% if n.status == "done" %}<span class="trail-sub-badge ok" aria-hidden="true">✓</span>{% else if n.private_only %}<span class="trail-sub-badge lock" aria-hidden="true">🔒</span>{% else if n.status == "waiting" %}<span class="trail-sub-badge wait" aria-hidden="true">…</span>{% endif %}
+      </button>
+      <span class="trail-label">{{ n.short_name }}</span>
+      <span class="trail-meta">{% if n.private_only %}Private · {% endif %}{{ n.stage_label }}</span>
+    </li>
+    {% endfor %}
+  </ol>
+
+  {% if !growing.is_empty() || !first_steps.is_empty() %}
+  <details style="margin-top: var(--s3);">
+    <summary>Active highlights as list</summary>
+    <ul class="grow-list">
+      {% for g in growing %}
+      <li class="grow-item">
+        <div class="grow-main">
+          <div class="grow-title">{{ g.area_name }}</div>
+          <div class="grow-stage">{{ g.stage_label }}</div>
+          {% if let Some(n) = g.next_step %}<div class="meta">Next: {{ n }}</div>{% endif %}
+        </div>
+        {% if let Some(href) = g.log_href %}<a class="btn small ghost" href="{{ href }}">Log</a>{% endif %}
+      </li>
+      {% endfor %}
+      {% for f in first_steps %}
+      <li class="grow-item">
+        <div class="grow-main">
+          <div class="grow-title">{{ f.area_name }}</div>
+          <div class="meta">{{ f.action_label }}</div>
+        </div>
+        <a class="btn small ghost" href="{{ f.log_href }}">Log</a>
+      </li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</section>
+{% endif %}
+
 <section class="goals-home" aria-label="Your goals">
   <div class="card-h"><h2>Your goals</h2><a href="/goals">{% if current.is_empty() %}Set a goal{% else %}All goals{% endif %}</a></div>
   {% if current.is_empty() %}<p class="meta">Set your own goals for this month or this year, like finishing a book or inviting a friend.</p>{% endif %}
   {% include "goal_list.html" %}
 </section>
-
-{% if !growing.is_empty() %}
-<section class="card section-card" aria-label="Where you're growing">
-  <div class="card-h"><h2>Where you’re growing</h2><span class="meta">Active areas</span></div>
-  <ul class="grow-list">
-    {% for g in growing %}
-    <li class="grow-item">
-      <div class="grow-main">
-        <div class="grow-title">{{ g.area_name }}</div>
-        <div class="grow-stage">{{ g.stage_label }}</div>
-        {% if let Some(n) = g.next_step %}<div class="meta">Next: {{ n }}</div>{% endif %}
-      </div>
-      {% if let Some(href) = g.log_href %}<a class="btn small ghost" href="{{ href }}">Log</a>{% endif %}
-    </li>
-    {% endfor %}
-  </ul>
-</section>
-{% else if !first_steps.is_empty() %}
-<section class="card section-card" aria-label="First steps to take">
-  <div class="card-h"><h2>First steps ahead</h2><span class="meta">Pick one to begin</span></div>
-  <ul class="grow-list">
-    {% for f in first_steps %}
-    <li class="grow-item">
-      <div class="grow-main">
-        <div class="grow-title">{{ f.area_name }}</div>
-        <div class="meta">{{ f.action_label }}</div>
-      </div>
-      <a class="btn small ghost" href="{{ f.log_href }}">Log</a>
-    </li>
-    {% endfor %}
-  </ul>
-</section>
-{% endif %}
 
 {% if let Some(v) = daily_verse %}
 <section class="card section-card verse-daily" aria-label="Today's verse">
@@ -77,12 +139,15 @@
     <summary>Reveal verse</summary>
     <blockquote><p class="verse">“{{ v.text }}”</p></blockquote>
   </details>
-  <div class="verse-foot"><a class="linkbtn" href="/quiz">Practise in Quiz</a></div>
+  <div class="verse-foot">
+    <button type="button" class="btn small ghost verse-recall-btn" aria-pressed="false">I remembered it</button>
+    <a class="linkbtn" href="/quiz">Practise in Quiz</a>
+  </div>
 </section>
 {% endif %}
 
 {% if let Some(r) = rhythm %}
-<section class="card rhythm-card" aria-label="Personal rhythm and milestones">
+<section class="card rhythm-card" id="rhythm" aria-label="Personal rhythm and milestones">
   <div class="card-h"><h2>Your rhythm</h2><span class="meta">{% if r.active_this_week %}Active this week · {% endif %}Private to you</span></div>
   <div class="rhythm-dots" role="img" aria-label="Your past four weeks">
     {% for active in r.last_4_weeks %}
@@ -187,4 +252,27 @@
 </details>
 {% endfor %}
 </div>
+
+{% if own %}
+<dialog id="node-sheet" class="node-sheet" aria-labelledby="ns-title">
+  <div class="sheet-handle" aria-hidden="true"></div>
+  <div class="card-h">
+    <h2 id="ns-title" style="margin: 0;">Category</h2>
+    <button type="button" class="linkbtn" id="ns-close">Close</button>
+  </div>
+  <div class="meta-row" style="margin-top: var(--s2);">
+    <span class="chip counts" id="ns-stage">Stage</span>
+    <span class="chip gone" id="ns-private" hidden>Private to you</span>
+  </div>
+  <blockquote class="guide-verse" id="ns-verse-wrap" style="margin-top: var(--s3);">
+    <p class="verse" id="ns-verse"></p>
+    <p class="verse-ref" id="ns-verse-ref"></p>
+  </blockquote>
+  <p class="detail" id="ns-next" style="margin: var(--s3) 0;"></p>
+  <div class="btns" style="flex-direction: column;">
+    <a class="btn wide" id="ns-log" href="/log">Log step</a>
+    <a class="btn wide ghost" id="ns-area" href="/">View entries</a>
+  </div>
+</dialog>
+{% endif %}
 {% endblock %}

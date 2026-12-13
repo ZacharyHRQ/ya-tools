@@ -10,6 +10,7 @@
     <button type="button" class="pill" data-mode="blank" aria-pressed="false">Fill in the blank</button>
   </div>
   <div class="card quiz-card">
+    <div class="quiz-progress" aria-hidden="true"><div class="quiz-progress-fill" id="quiz-progress-fill"></div></div>
     <div class="meta" id="quiz-cat"></div>
     <blockquote class="quiz-quote" id="quiz-q"></blockquote>
     <div class="quiz-ref meta" id="quiz-ref" hidden></div>
@@ -113,32 +114,43 @@
         }
       }
       const options = shuffle([answer, ...distractors]);
+      const letters = ["A", "B", "C", "D"];
 
       choicesEl.innerHTML = "";
-      options.forEach((opt) => {
+      options.forEach((opt, i) => {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "choice-btn";
-        btn.textContent = opt;
+        const badge = document.createElement("span");
+        badge.className = "choice-letter";
+        badge.textContent = letters[i] || "";
+        const label = document.createElement("span");
+        label.textContent = opt;
+        btn.append(badge, label);
         btn.addEventListener("click", () => {
           const all = choicesEl.querySelectorAll("button");
           all.forEach((b) => {
             b.disabled = true;
-            if (b.textContent === answer) b.classList.add("correct");
+            if (b.dataset.choice === answer) b.classList.add("correct");
           });
+          practised += 1;
+          const step = practised % 5 === 0 ? 5 : practised % 5;
+          const fill = document.getElementById("quiz-progress-fill");
+          if (fill) fill.style.width = `${(step * 100) / 5}%`;
+          const roundMsg = practised % 5 === 0 ? " Round of 5 complete — well done!" : "";
           if (opt === answer) {
-            fbEl.textContent = `Well remembered: ${current.ref}.`;
+            fbEl.textContent = `Well remembered: ${current.ref}.${roundMsg}`;
             fbEl.className = "quiz-feedback ok";
           } else {
             btn.classList.add("wrong");
-            fbEl.textContent = `Close: it’s ${answer} (${current.ref}).`;
+            fbEl.textContent = `Close: it’s ${answer} (${current.ref}).${roundMsg}`;
             fbEl.className = "quiz-feedback nudge";
           }
           fbEl.hidden = false;
-          practised += 1;
           countEl.textContent = `Practised: ${practised}`;
           nextBtn.hidden = false;
         });
+        btn.dataset.choice = opt;
         choicesEl.appendChild(btn);
       });
     };

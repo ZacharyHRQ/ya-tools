@@ -1,7 +1,10 @@
 {% extends "base.html" %}
 {% block content %}
 <p><a href="/">Back</a></p>
-<h1>Your week</h1>
+<div class="page-head">
+  <h1>Your week</h1>
+  <span class="chip counts" id="checkin-count" aria-live="polite">0 selected</span>
+</div>
 <p class="sub">Tick what you did. It’s logged with today’s date. For an earlier date, use Log.</p>
 <form method="post" action="/checkin" class="checkin">
   <input type="hidden" name="request_key" value="{{ request_key }}">
@@ -22,16 +25,24 @@
   // Show a detail field only once its box is ticked, and require it then.
   // Without this script every field shows and the server checks the details.
   (() => {
+    const countEl = document.getElementById("checkin-count");
+    const boxes = Array.from(document.querySelectorAll(".checkin input[type=checkbox]"));
+    const updateCount = () => {
+      if (!countEl) return;
+      const n = boxes.filter((b) => b.checked).length;
+      countEl.textContent = `${n} selected`;
+    };
     const sync = (box) => {
       const field = document.getElementById(box.dataset.detail);
       if (!field) return;
       field.hidden = !box.checked;
       field.querySelectorAll("input, select").forEach((el) => { el.required = box.checked; });
     };
-    document.querySelectorAll(".checkin input[type=checkbox]").forEach((box) => {
+    boxes.forEach((box) => {
       sync(box);
-      box.addEventListener("change", () => sync(box));
+      box.addEventListener("change", () => { sync(box); updateCount(); });
     });
+    updateCount();
   })();
 </script>
 {% endblock %}
