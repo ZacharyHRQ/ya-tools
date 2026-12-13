@@ -32,3 +32,22 @@ test("tabs mark the current page", async ({ page, context, baseURL }) => {
   await expect(current).toHaveCount(1);
   await expect(current).toHaveText(/Library/);
 });
+
+test("the tab bar sits at the bottom of the screen and stays there when scrolling", async ({ page, context, baseURL }) => {
+  await signIn(context, baseURL!, "daniel");
+  await page.goto("/");
+  const viewport = page.viewportSize()!;
+  const bar = page.locator("nav.tabs");
+  const atBottom = async () => {
+    const box = (await bar.boundingBox())!;
+    expect(Math.abs(box.y + box.height - viewport.height)).toBeLessThanOrEqual(1);
+  };
+  await atBottom();
+  await page.mouse.wheel(0, 2000);
+  await atBottom();
+  // The last thing on the page can still be scrolled clear of the bar.
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  const foot = (await page.locator("footer.foot").boundingBox())!;
+  const barTop = (await bar.boundingBox())!.y;
+  expect(foot.y + foot.height).toBeLessThanOrEqual(barTop);
+});
