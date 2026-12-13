@@ -68,6 +68,8 @@
   input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--green); outline-offset: 0; }
 
   .dev, .session-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s2); font-size: 12px; color: var(--muted); background: var(--sunk); border-radius: var(--r-sm); padding: var(--s2) var(--s3); margin-bottom: var(--s3); }
+  .uat-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s2); font-size: 12px; color: var(--amber); background: var(--amber-soft); border: 1px solid color-mix(in srgb, var(--amber) 24%, transparent); border-radius: var(--r-sm); padding: var(--s2) var(--s3); margin-bottom: var(--s2); }
+  .uat-bar a { color: var(--amber); font-weight: 600; }
   .dev-links { display: flex; align-items: center; gap: var(--s2); }
   .sub { color: var(--muted); font-size: 14px; margin: var(--s2) 0 var(--s4); }
   .flash { display: flex; gap: var(--s2); align-items: center; background: var(--green-soft); color: var(--green); border-radius: var(--r-md); padding: var(--s3) var(--s4); font-size: 14px; font-weight: 500; margin-bottom: var(--s3); animation: arrive 220ms var(--ease-out); }
@@ -518,12 +520,13 @@
   @view-transition { navigation: auto; }
 </style>
 <script type="speculationrules">
-{"prefetch": [{"where": {"and": [{"href_matches": "/*"}, {"not": {"href_matches": "/dev/*"}}, {"not": {"href_matches": "/auth/*"}}, {"not": {"href_matches": "/logout"}}]}, "eagerness": "moderate"}]}
+{"prefetch": [{"where": {"and": [{"href_matches": "/*"}, {"not": {"href_matches": "/dev/*"}}, {"not": {"href_matches": "/auth/*"}}, {"not": {"href_matches": "/uat*"}}, {"not": {"href_matches": "/logout"}}]}, "eagerness": "moderate"}]}
 </script>
 </head>
 <body>
 <div id="busy" aria-hidden="true"></div>
 <main class="app">
+{% if chrome.uat_enabled %}<div class="uat-bar"><span><b>UAT</b> sandbox</span><span class="dev-links"><a href="/uat">Test accounts</a> · <a href="/uat#feedback">Send feature</a> · <a href="/dev/as">Switch</a></span></div>{% endif %}
 {% if chrome.signed_in_session %}<div class="session-bar"><span>Signed in as <b>{{ chrome.viewer_name }}</b></span><form method="post" action="/logout" class="inline"><button class="linkbtn"><span class="ic" aria-hidden="true">{{ crate::views::icons::LOG_OUT|safe }}</span>Sign out</button></form></div>{% else if chrome.dev_picker %}<div class="dev"><span>Dev preview · signed in as {{ chrome.viewer_name }}</span><span class="dev-links"><a href="/dev/as">switch person</a> · <a href="/login">email login</a></span></div>{% endif %}
 {% if !chrome.tabs.is_empty() %}<nav class="tabs" aria-label="Main">{% for t in chrome.tabs %}<a href="{{ t.href }}"{% if t.active %} class="on" aria-current="page"{% endif %}><span class="ic" aria-hidden="true">{{ t.icon|safe }}</span>{{ t.label }}</a>{% endfor %}</nav>{% endif %}
 {% if let Some(flash) = chrome.flash %}<div class="flash" role="status">{{ flash }}</div>{% endif %}

@@ -14,6 +14,7 @@ on:
         type: choice
         options:
           - dev
+          - uat
           - production
 
 concurrency:
@@ -82,7 +83,7 @@ jobs:
       - name: Build Wasm Worker
         run: cd crates/web && worker-build --release
 
-      - name: Verify populated D1 upgrade (0001-0003 -> 0004)
+      - name: Verify populated D1 upgrade (0001-0003 -> 0004 + 0005)
         run: |
           set -euo pipefail
           TMP=/tmp/ci-d1-upgrade
@@ -107,7 +108,7 @@ jobs:
           INSERT INTO reflection_shares (item_id, subject_id, recorded_at) VALUES ('e1', 'daniel', 1790899200000);
           INSERT INTO goal_events (id, goal_id, member_id, kind, horizon, period, text, recorded_at) VALUES ('g1', 'g1', 'daniel', 'set', 'month', '2026-12', 'Read Acts', 1790899200000);
           " >/dev/null
-          cp migrations/0004_auth_and_superadmin.sql "$TMP/migs/"
+          cp migrations/0004_auth_and_superadmin.sql migrations/0005_uat_feedback.sql "$TMP/migs/"
           wrangler -c "$TMP/wrangler.toml" d1 migrations apply brighton-journey-dev --local --env dev --persist-to "$TMP/db"
           wrangler -c "$TMP/wrangler.toml" d1 execute brighton-journey-dev --local --env dev --persist-to "$TMP/db" --command "SELECT COUNT(*) FROM people; SELECT COUNT(*) FROM events;"
           rm -rf "$TMP"
@@ -196,6 +197,9 @@ jobs:
           if [ "$TARGET_ENV" = "production" ]; then
             wrangler d1 migrations apply brighton-journey --remote
             wrangler deploy
+          elif [ "$TARGET_ENV" = "uat" ]; then
+            wrangler d1 migrations apply brighton-journey-uat --remote --env uat
+            wrangler deploy --env uat
           else
             wrangler d1 migrations apply brighton-journey-dev --remote --env dev
             wrangler deploy --env dev

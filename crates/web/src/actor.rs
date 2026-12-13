@@ -12,6 +12,10 @@ pub fn picker_enabled(env: &Env) -> bool {
         .unwrap_or(false)
 }
 
+pub fn uat_enabled(env: &Env) -> bool {
+    env.var("UAT_TOOLS").map(|v| v.to_string() == "on").unwrap_or(false)
+}
+
 fn cookie_value(req: &Request, name: &str) -> Option<String> {
     let cookies = req.headers().get("Cookie").ok()??;
     cookies.split(';').find_map(|c| {
