@@ -56,7 +56,10 @@ async fn fetch(req: Request, env: Env, _ctx: worker::Context) -> Result<Response
     let started = worker::Date::now().as_millis();
     let method = req.method().to_string();
     let path = req.path();
-    let quiet = path.starts_with("/icons/") || path == "/manifest.webmanifest" || path == "/apple-touch-icon.png";
+    let quiet = path.starts_with("/icons/")
+        || path.starts_with("/assets/")
+        || path == "/manifest.webmanifest"
+        || path == "/apple-touch-icon.png";
     let (mut response, failed) = match route(req, &env).await {
         Ok(response) => (response, false),
         Err(e) => {
@@ -2553,8 +2556,10 @@ const ICON_192: &[u8] = include_bytes!("../static/icon-192.png");
 const ICON_512: &[u8] = include_bytes!("../static/icon-512.png");
 const ICON_MASKABLE: &[u8] = include_bytes!("../static/icon-maskable-512.png");
 const APPLE_TOUCH: &[u8] = include_bytes!("../static/apple-touch-icon.png");
+const ANIME_JS: &[u8] = include_bytes!("../static/anime.umd.min.js");
+const MOTION_JS: &[u8] = include_bytes!("../static/motion.js");
 
-/// The web app manifest and icons, so the app can be added to a phone's home screen.
+/// The web app manifest, icons, and progressive motion assets.
 fn app_assets(req: &Request) -> Result<Option<Response>> {
     if req.method() != Method::Get {
         return Ok(None);
@@ -2565,6 +2570,8 @@ fn app_assets(req: &Request) -> Result<Option<Response>> {
         "/icons/icon-512.png" => (ICON_512, "image/png"),
         "/icons/icon-maskable-512.png" => (ICON_MASKABLE, "image/png"),
         "/icons/apple-touch-icon.png" | "/apple-touch-icon.png" => (APPLE_TOUCH, "image/png"),
+        "/assets/anime.umd.min.js" => (ANIME_JS, "application/javascript; charset=utf-8"),
+        "/assets/motion.js" => (MOTION_JS, "application/javascript; charset=utf-8"),
         _ => return Ok(None),
     };
     let headers = Headers::new();

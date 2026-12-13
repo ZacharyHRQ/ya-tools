@@ -173,8 +173,10 @@ ok "one-tap quick log works with no person or date sent"
 
 [[ "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$BASE/manifest.webmanifest")" == "200 application/manifest+json" ]] || fail "manifest"
 [[ "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$BASE/icons/icon-192.png")" == "200 image/png" ]] || fail "icon"
+[[ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/assets/anime.umd.min.js")" == "200" ]] || fail "anime.js asset"
+[[ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/assets/motion.js")" == "200" ]] || fail "motion.js asset"
 expect_contains "$(get daniel /)" 'rel="manifest"' "pages link the manifest"
-ok "installable: manifest and icons served"
+ok "installable: manifest, icons, and motion assets served"
 
 # All-time tracking (cycles dropped): earlier dates count for every category
 r=$(post joanna /log for=joanna type=baptised "date=2019-06-02" "request_key=k$RANDOM$RANDOM")
