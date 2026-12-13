@@ -3,6 +3,113 @@
 {% if let Some(back) = back_href %}<p><a href="{{ back }}">Back</a></p>{% endif %}
 <div class="page-head"><h1>{{ heading }}</h1><a class="btn small ghost" href="/guide"><span class="ic" aria-hidden="true">{{ crate::views::icons::GUIDE|safe }}</span>Guide</a></div>
 <p class="sub">{{ subtitle }}</p>
+
+{% if own %}
+{% if !stage_ups.is_empty() %}
+<section class="celebrate" aria-label="Recent milestones">
+  <span class="ic" aria-hidden="true">{{ crate::views::icons::SPARKLES|safe }}</span>
+  <div>
+    <div class="celebrate-title">New step reached this week</div>
+    <ul class="celebrate-list">
+      {% for u in stage_ups %}<li><b>{{ u.area_name }}</b> · {{ u.stage_label }}</li>{% endfor %}
+    </ul>
+  </div>
+</section>
+{% endif %}
+
+<section class="action-hero" aria-label="Your week">
+  <div class="week">
+    <a class="btn wide" href="/checkin"><span class="ic" aria-hidden="true">{{ crate::views::icons::MY_LOG|safe }}</span>Weekly check-in</a>
+    {% if !quick.is_empty() %}
+    <div class="quick" aria-label="Quick log">
+      <span class="meta">One tap:</span>
+      {% for q in quick %}<form method="post" action="/log" class="inline"><input type="hidden" name="type" value="{{ q.type_id }}"><input type="hidden" name="value" value="{{ q.value }}"><input type="hidden" name="request_key" value="{{ q.request_key }}"><button class="pill">+ {{ q.label }}</button></form>{% endfor %}
+    </div>
+    {% endif %}
+    <a class="linkbtn" href="{{ log_href }}"><span class="ic" aria-hidden="true">{{ crate::views::icons::LOG|safe }}</span>Log something else</a>
+  </div>
+</section>
+
+<section class="goals-home" aria-label="Your goals">
+  <div class="card-h"><h2>Your goals</h2><a href="/goals">{% if current.is_empty() %}Set a goal{% else %}All goals{% endif %}</a></div>
+  {% if current.is_empty() %}<p class="meta">Set your own goals for this month or this year, like finishing a book or inviting a friend.</p>{% endif %}
+  {% include "goal_list.html" %}
+</section>
+
+{% if !growing.is_empty() %}
+<section class="card section-card" aria-label="Where you're growing">
+  <div class="card-h"><h2>Where you’re growing</h2><span class="meta">Active areas</span></div>
+  <ul class="grow-list">
+    {% for g in growing %}
+    <li class="grow-item">
+      <div class="grow-main">
+        <div class="grow-title">{{ g.area_name }}</div>
+        <div class="grow-stage">{{ g.stage_label }}</div>
+        {% if let Some(n) = g.next_step %}<div class="meta">Next: {{ n }}</div>{% endif %}
+      </div>
+      {% if let Some(href) = g.log_href %}<a class="btn small ghost" href="{{ href }}">Log</a>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% else if !first_steps.is_empty() %}
+<section class="card section-card" aria-label="First steps to take">
+  <div class="card-h"><h2>First steps ahead</h2><span class="meta">Pick one to begin</span></div>
+  <ul class="grow-list">
+    {% for f in first_steps %}
+    <li class="grow-item">
+      <div class="grow-main">
+        <div class="grow-title">{{ f.area_name }}</div>
+        <div class="meta">{{ f.action_label }}</div>
+      </div>
+      <a class="btn small ghost" href="{{ f.log_href }}">Log</a>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if let Some(v) = daily_verse %}
+<section class="card section-card verse-daily" aria-label="Today's verse">
+  <div class="card-h"><h2>Today’s verse</h2><span class="meta">{{ v.category }}</span></div>
+  <p class="meta" style="margin: var(--s2) 0 0;"><b>{{ v.reference }}</b> — pause and recall it before revealing.</p>
+  <details style="margin-top: var(--s2);">
+    <summary>Reveal verse</summary>
+    <blockquote><p class="verse">“{{ v.text }}”</p></blockquote>
+  </details>
+  <div class="verse-foot"><a class="linkbtn" href="/quiz">Practise in Quiz</a></div>
+</section>
+{% endif %}
+
+{% if let Some(r) = rhythm %}
+<section class="card rhythm-card" aria-label="Personal rhythm and milestones">
+  <div class="card-h"><h2>Your rhythm</h2><span class="meta">{% if r.active_this_week %}Active this week · {% endif %}Private to you</span></div>
+  <div class="rhythm-dots" role="img" aria-label="Your past four weeks">
+    {% for active in r.last_4_weeks %}
+    <div class="rhythm-slot{% if *active %} on{% endif %}"><span class="rhythm-dot" aria-hidden="true"></span><span>{% if loop.last %}This wk{% else %}Wk -{{ 4 - loop.index }}{% endif %}</span></div>
+    {% endfor %}
+  </div>
+  <div class="meta">{{ r.summary_line }}</div>
+  {% if !badges.is_empty() %}
+  <div class="badges" aria-label="Earned milestones">
+    {% for b in badges %}{% if b.earned %}<span class="badge-pill earned">✓ {{ b.title }}</span>{% endif %}{% endfor %}
+    {% if earned_badge_count == 0 %}<span class="meta">Personal milestone markers unlock naturally as you log.</span>{% endif %}
+  </div>
+  <details style="margin-top: var(--s2);">
+    <summary>All personal milestones ({{ earned_badge_count }} of {{ badges.len() }})</summary>
+    <div class="badge-grid">
+      {% for b in badges %}<div class="badge-row{% if b.earned %} earned{% endif %}"><b>{% if b.earned %}✓ {% endif %}{{ b.title }}</b> · {{ b.detail }}</div>{% endfor %}
+    </div>
+  </details>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if let Some(lines) = focus %}<section class="focus" aria-label="Your CG together"><div class="meta">Your CG</div>{% for l in lines %}<div>{{ l }}</div>{% endfor %}</section>{% endif %}
+
+<hr class="divider">
+{% endif %}
+
 {% if !road.is_empty() %}<section class="overall" aria-label="Overall stage">
   <div class="card-h"><h2>Overall stage</h2><a href="/library">What each stage means</a></div>
   {% if let Some(ov) = overall_summary %}
@@ -17,7 +124,7 @@
   {% endfor %}</ol>
   <div class="meta">{{ overall_note }}</div>
 </section>{% endif %}
-{% if let Some(lines) = focus %}<section class="focus" aria-label="Your CG together"><div class="meta">Your CG</div>{% for l in lines %}<div>{{ l }}</div>{% endfor %}</section>{% endif %}
+
 {% if let Some(r) = radar %}
 <section class="card radar-card" aria-label="Journey snapshot">
   <div class="card-h"><h2>Journey snapshot</h2><span class="meta">Your categories</span></div>
@@ -35,25 +142,18 @@
   </div>
   {% endif %}
 </section>
-{% endif %}
-{% if own %}
-<section class="week" aria-label="Your week">
-  <a class="btn wide" href="/checkin"><span class="ic" aria-hidden="true">{{ crate::views::icons::MY_LOG|safe }}</span>Weekly check-in</a>
-  {% if !quick.is_empty() %}
-  <div class="quick" aria-label="Quick log">
-    <span class="meta">One tap:</span>
-    {% for q in quick %}<form method="post" action="/log" class="inline"><input type="hidden" name="type" value="{{ q.type_id }}"><input type="hidden" name="value" value="{{ q.value }}"><input type="hidden" name="request_key" value="{{ q.request_key }}"><button class="pill">+ {{ q.label }}</button></form>{% endfor %}
-  </div>
-  {% endif %}
-  <a class="linkbtn" href="{{ log_href }}"><span class="ic" aria-hidden="true">{{ crate::views::icons::LOG|safe }}</span>Log something else</a>
+{% else if let Some(msg) = radar_pending_msg %}
+<section class="card radar-card radar-pending" aria-label="Journey snapshot">
+  <div class="card-h"><h2>Journey snapshot</h2><span class="meta">Building shape</span></div>
+  <p class="meta" style="margin: var(--s2) 0 0;">{{ msg }}</p>
 </section>
-{% else %}
-<p><a class="btn wide" href="{{ log_href }}"><span class="ic" aria-hidden="true">{{ crate::views::icons::LOG|safe }}</span>Log something</a></p>
 {% endif %}
-{% if own %}<section class="goals-home" aria-label="Your goals"><div class="card-h"><h2>Your goals</h2><a href="/goals">{% if current.is_empty() %}Set a goal{% else %}All goals{% endif %}</a></div>
-{% if current.is_empty() %}<p class="meta">Set your own goals for this month or this year, like finishing a book or inviting a friend.</p>{% endif %}
-{% include "goal_list.html" %}</section>{% endif %}
+
+{% if !own %}
+<p><a class="btn wide" href="{{ log_href }}"><span class="ic" aria-hidden="true">{{ crate::views::icons::LOG|safe }}</span>Log something</a></p>
 <hr class="divider">
+{% endif %}
+
 <div class="card-h progress-h"><h2>Progress summary</h2><span class="meta">Tap to expand</span></div>
 <div class="summary-list stagger" aria-label="Progress summary by category">
 {% for c in cards %}

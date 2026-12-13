@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="auth-card">
+  <span class="auth-icon" aria-hidden="true">{{ crate::views::icons::MAIL|safe }}</span>
+  <h1>Check your inbox</h1>
+  <p class="sub">If <b>{{ email }}</b> is registered in Brighton Journey, we’ve sent a sign-in link. It expires in 15 minutes and can be used once.</p>
+  {% if let Some(url) = dev_verify_url %}
+  <div class="dev-box">
+    <p><b>Dev preview link:</b> open it directly without waiting for email delivery.</p>
+    <a class="btn small" href="{{ url }}">Open sign-in link</a>
+  </div>
+  {% endif %}
+  <p style="margin-top: var(--s4);"><a href="/login">Back to sign in</a></p>
+</div>
+{% endblock %}

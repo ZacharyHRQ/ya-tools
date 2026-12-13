@@ -13,9 +13,6 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <style>
-  /* Hallmark · checked: 2026-11-27 · genre: editorial · shape: app screen · copy: verbatim
-   * floor: 0 FAIL · fixed: 7a, 7b, 19, 20, 24b, 34, 39a, 48, 62, 63, F1, F3, F7, F16, F21, F23
-   * built: the project · redesign: polish · v2.0.0 */
   :root {
     --ink: #1f2a24;
     --backdrop: #e6ebe8;
@@ -33,6 +30,7 @@
     --amber-soft: #f6efdc;
     --danger: #8a3b2a;
     --shadow: rgba(31, 42, 36, 0.05);
+    --shadow-lift: rgba(31, 42, 36, 0.10);
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --s1: 4px;
     --s2: 8px;
@@ -40,11 +38,11 @@
     --s4: 16px;
     --s5: 24px;
     --s6: 32px;
-    --r-sm: 8px;
-    --r-md: 12px;
+    --r-sm: 10px;
+    --r-md: 14px;
+    --r-lg: 18px;
     --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     --serif: ui-serif, Charter, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-    --shadow-lift: rgba(31, 42, 36, 0.10);
   }
   * { box-sizing: border-box; }
   html { -webkit-tap-highlight-color: transparent; overflow-x: clip; caret-color: var(--green); }
@@ -52,7 +50,7 @@
   ::selection { background: var(--green-soft); color: var(--ink); }
   .app { overflow-wrap: break-word; max-width: 440px; margin: 0 auto; min-height: 100dvh; background: var(--paper); padding: var(--s4) var(--s4) var(--s6); }
   h1, h2, h3 { font-family: var(--serif); font-weight: 600; margin: 0; letter-spacing: -0.02em; text-wrap: balance; overflow-wrap: break-word; min-width: 0; }
-  h1 { font-size: 24px; line-height: 1.2; }
+  h1 { font-size: 25px; line-height: 1.2; }
   h2 { font-size: 18px; margin: var(--s5) 0 var(--s2); }
   h3 { font-size: 16px; }
   p { max-width: 65ch; }
@@ -65,24 +63,24 @@
   :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; border-radius: var(--r-sm); }
   input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--green); outline-offset: 0; }
 
-  .dev { display: flex; justify-content: space-between; gap: var(--s2); font-size: 12px; color: var(--muted); background: var(--sunk); border-radius: var(--r-sm); padding: var(--s2) var(--s3); margin-bottom: var(--s3); }
+  .dev, .session-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s2); font-size: 12px; color: var(--muted); background: var(--sunk); border-radius: var(--r-sm); padding: var(--s2) var(--s3); margin-bottom: var(--s3); }
+  .dev-links { display: flex; align-items: center; gap: var(--s2); }
   .sub { color: var(--muted); font-size: 14px; margin: var(--s2) 0 var(--s4); }
-  .flash { display: flex; gap: var(--s2); align-items: center; background: var(--green-soft); color: var(--green); border-radius: var(--r-md); padding: var(--s3) var(--s4); font-size: 14px; margin-bottom: var(--s3); animation: arrive 220ms var(--ease-out); }
+  .flash { display: flex; gap: var(--s2); align-items: center; background: var(--green-soft); color: var(--green); border-radius: var(--r-md); padding: var(--s3) var(--s4); font-size: 14px; font-weight: 500; margin-bottom: var(--s3); animation: arrive 220ms var(--ease-out); }
 
-  /* Tabs: a bar fixed to the bottom of the screen, in thumb reach; icon over label.
-   * Padded by the safe area so it clears the home indicator (viewport-fit=cover). */
-  :root { --tabbar-h: 60px; }
+  /* Tabs: frosted bar fixed to the bottom of the screen, in thumb reach; icon over label. */
+  :root { --tabbar-h: 62px; }
   html { scroll-padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + var(--s2)); }
   .app:has(nav.tabs) { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + var(--s4)); }
-  nav.tabs { display: flex; position: fixed; bottom: 0; inset-inline: 0; margin-inline: auto; max-width: 440px; padding: 0 max(var(--s1), env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(var(--s1), env(safe-area-inset-left, 0px)); border-top: 1px solid var(--line); background: var(--paper); box-shadow: 0 -2px 10px var(--shadow); z-index: 5; }
+  nav.tabs { display: flex; position: fixed; bottom: 0; inset-inline: 0; margin-inline: auto; max-width: 440px; padding: 0 max(var(--s1), env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(var(--s1), env(safe-area-inset-left, 0px)); border-top: 1px solid var(--line); background: color-mix(in srgb, var(--paper) 92%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 -2px 12px var(--shadow); z-index: 5; }
   nav.tabs a { flex: 1; min-width: 0; min-height: var(--tabbar-h); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s1); padding: var(--s2) var(--s1); font-size: 11px; line-height: 1.15; text-align: center; color: var(--muted); text-decoration: none; white-space: nowrap; border-top: 2px solid transparent; margin-top: -1px; }
   nav.tabs a.on { color: var(--green); border-color: var(--green); font-weight: 600; }
 
   /* Cards and lists */
-  .card { display: block; text-decoration: none; color: inherit; border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s4); margin-bottom: var(--s3); background: var(--surface); }
+  .card { display: block; text-decoration: none; color: inherit; border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s4); margin-bottom: var(--s3); background: var(--surface); box-shadow: 0 1px 4px var(--shadow); }
   .card-h { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); }
   .card-h h2, .card-h h3 { font-size: 16px; margin: 0; }
-  .card-h .name { font-weight: 600; }
+  .card-h .name { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
   .tag { font-size: 11px; color: var(--amber); background: var(--amber-soft); border-radius: 999px; padding: var(--s1) var(--s2); white-space: nowrap; }
   .path { display: flex; align-items: center; margin: var(--s3) 0 var(--s2); }
   .stage-node { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--green); background: var(--surface); flex: none; }
@@ -100,12 +98,9 @@
   .verse-ref { font-size: 12px; color: var(--muted); margin-top: var(--s1); }
   .row { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s3); padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
   .row:last-child { border-bottom: 0; }
-  /* An entry with a status tag: tag on its own line above, so the entry and its reflection get the full width. */
   .row:has(> .chip) { flex-direction: column; gap: var(--s2); }
   .row > .chip { order: -1; align-self: flex-start; }
   .row-main, .row > div { flex: 1; min-width: 0; }
-  /* Member-typed text (goals, entries, notes) can be one long word: break it inside the card.
-   * .app breaks any overflowing word; the flex-row texts below also shrink to fit. */
   .what, .note, .reflection, .detail, .meta { overflow-wrap: anywhere; min-width: 0; }
   .struck .what { text-decoration: line-through; color: var(--muted); }
   .meta-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2); margin-top: var(--s1); }
@@ -119,16 +114,66 @@
   .reflection .ic svg { width: 14px; height: 14px; margin-top: var(--s1); }
 
   /* Numbers line up and don't jitter. */
-  .overview .txt, .headline, .detail, .meta, .month, .chip, .waiting { font-variant-numeric: tabular-nums; }
+  .overview .txt, .headline, .detail, .meta, .month, .chip, .waiting, .engage-pct, .badge-count { font-variant-numeric: tabular-nums; }
 
-  /* Overview grid: the whole row is the link. */
-  .overview { list-style: none; margin: 0 0 var(--s4); padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
-  .overview li + li { border-top: 1px solid var(--line); }
-  .overview a { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); color: var(--ink); text-decoration: none; font-size: 14px; }
-  .overview .cells { display: flex; gap: var(--s1); }
-  .overview .cell { width: 18px; height: 12px; border-radius: 3px; background: var(--line); }
-  .overview .cell.on { background: var(--green); }
-  .overview .txt { color: var(--green); font-weight: 600; font-size: 13px; }
+  /* Action-first hero & modern engagement widgets (draft 018) */
+  .action-hero { border: 1px solid color-mix(in srgb, var(--green) 22%, var(--line)); border-radius: var(--r-lg); padding: var(--s4); margin-bottom: var(--s4); background: linear-gradient(165deg, var(--surface) 0%, color-mix(in srgb, var(--green-soft) 52%, var(--surface)) 100%); box-shadow: 0 4px 16px var(--shadow); }
+  .action-hero .week { margin-bottom: 0; }
+  .celebrate { display: flex; gap: var(--s3); align-items: flex-start; border: 1px solid color-mix(in srgb, var(--green) 30%, var(--line)); border-radius: var(--r-md); padding: var(--s3) var(--s4); margin-bottom: var(--s3); background: var(--green-soft); color: var(--green); animation: arrive 260ms var(--ease-out); }
+  .celebrate .ic { margin-top: 2px; }
+  .celebrate-title { font-weight: 600; font-size: 14px; }
+  .celebrate-list { margin: var(--s1) 0 0; padding-left: var(--s4); font-size: 13px; color: var(--ink); }
+  .section-card h2 { font-size: 16px; margin: 0; }
+  .grow-list { list-style: none; margin: var(--s2) 0 0; padding: 0; }
+  .grow-item { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); padding: var(--s3) 0; border-top: 1px solid var(--line); }
+  .grow-item:first-child { border-top: 0; padding-top: var(--s1); }
+  .grow-item:last-child { padding-bottom: 0; }
+  .grow-main { min-width: 0; flex: 1; }
+  .grow-title { font-weight: 600; font-size: 14px; color: var(--ink); }
+  .grow-stage { font-size: 12px; font-weight: 600; color: var(--green); }
+  .verse-daily blockquote { margin: var(--s2) 0 0; }
+  .verse-daily .verse { font-size: 15px; color: var(--ink); margin-top: var(--s1); }
+  .verse-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); margin-top: var(--s3); }
+  .rhythm-card h2 { font-size: 16px; margin: 0; }
+  .rhythm-dots { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s2); margin: var(--s3) 0 var(--s2); }
+  .rhythm-slot { display: flex; flex-direction: column; align-items: center; gap: var(--s1); padding: var(--s2) var(--s1); border-radius: var(--r-sm); background: var(--sunk); font-size: 11px; color: var(--muted); }
+  .rhythm-slot.on { background: var(--green-soft); color: var(--green); font-weight: 600; }
+  .rhythm-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line-strong); }
+  .rhythm-slot.on .rhythm-dot { background: var(--green); }
+  .badges { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s3); }
+  .badge-pill { display: inline-flex; align-items: center; gap: var(--s1); font-size: 12px; padding: var(--s1) var(--s2); border-radius: 999px; border: 1px solid var(--line); background: var(--sunk); color: var(--muted); }
+  .badge-pill.earned { border-color: color-mix(in srgb, var(--green) 40%, var(--line)); background: var(--green-soft); color: var(--green); font-weight: 600; }
+  .badge-grid { margin: var(--s2) 0 0; display: grid; gap: var(--s2); }
+  .badge-row { padding: var(--s2) var(--s3); border-radius: var(--r-sm); background: var(--sunk); font-size: 13px; }
+  .badge-row.earned { background: var(--green-soft); }
+  .badge-row b { color: var(--ink); }
+  .badge-row.earned b { color: var(--green); }
+  .radar-pending { background: var(--sunk); border-style: dashed; }
+
+  /* Leader 30-day engagement card */
+  .engage-card { border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s4); margin-bottom: var(--s4); background: var(--surface); box-shadow: 0 1px 4px var(--shadow); }
+  .engage-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); }
+  .engage-head h2 { font-size: 16px; margin: 0; }
+  .engage-pct { font-size: 22px; font-weight: 700; font-family: var(--serif); color: var(--green); }
+  .engage-bar { width: 100%; height: 8px; border-radius: 999px; background: var(--sunk); overflow: hidden; margin: var(--s2) 0; }
+  .engage-fill { height: 100%; border-radius: 999px; background: var(--green); }
+  .quiet-list { margin: var(--s2) 0 0; padding: var(--s2) var(--s3); border-radius: var(--r-sm); background: var(--sunk); font-size: 13px; color: var(--ink); }
+
+  /* Auth & Admin */
+  .auth-card { border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--s5) var(--s4); margin-top: var(--s4); background: var(--surface); box-shadow: 0 4px 16px var(--shadow); }
+  .auth-icon { display: inline-flex; width: 44px; height: 44px; border-radius: 50%; background: var(--green-soft); color: var(--green); align-items: center; justify-content: center; margin-bottom: var(--s3); }
+  .dev-box { margin-top: var(--s4); padding: var(--s3); border-radius: var(--r-md); border: 1px dashed var(--green); background: var(--green-soft); font-size: 13px; }
+  .dev-box p { margin: 0 0 var(--s2); }
+  .role-badge { font-size: 11px; font-weight: 600; border-radius: 999px; padding: 2px var(--s2); background: var(--sunk); color: var(--muted); white-space: nowrap; }
+  .role-badge.cgl { background: var(--green-soft); color: var(--green); }
+  .role-badge.super_admin { background: var(--amber-soft); color: var(--amber); }
+  .admin-row { padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
+  .admin-row:last-child { border-bottom: 0; }
+  .admin-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); }
+  .admin-sub { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; margin-top: 2px; }
+  .admin-panel { margin-top: var(--s2); padding: var(--s3); border-radius: var(--r-sm); background: var(--sunk); }
+  .admin-panel form + form { margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line); }
+  .admin-panel label:first-of-type { margin-top: 0; }
 
   /* Design 013: CG trend (CGL only). */
   .trendchart { display: block; width: 100%; max-width: 360px; height: auto; margin: var(--s3) 0 var(--s2); }
@@ -180,7 +225,7 @@
   .road .road-next { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--green); white-space: nowrap; }
   .focus div + div { margin-top: var(--s1); }
 
-  /* Design 008: CG by area (CGL only). */
+  /* Design 008: CG by area (CGL & Zone Leader). */
   .group-h { margin-top: var(--s6); }
   .garea h3 { margin: 0; font-size: 16px; }
   .garea .card-h .meta { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -226,7 +271,6 @@
   .summary-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line); }
   .summary-log { justify-content: flex-start; text-align: left; }
   .summary-foot { margin-top: var(--s2); }
-
 
   /* Quiz */
   .quiz-modes { display: flex; gap: var(--s2); margin-bottom: var(--s3); }
@@ -287,14 +331,14 @@
   .form-submit { margin-top: var(--s4); }
   .lock-note { display: flex; gap: var(--s2); align-items: center; margin: var(--s2) 0 0; }
 
-  /* Empty states: an icon, one line, and what to do next. */
+  /* Empty states */
   .empty { text-align: center; padding: var(--s6) var(--s4); color: var(--muted); }
   .empty .ic { display: inline-flex; width: 48px; height: 48px; border-radius: 50%; background: var(--green-soft); color: var(--green); align-items: center; justify-content: center; margin-bottom: var(--s3); }
   .empty .ic svg { width: 24px; height: 24px; }
   .empty h2 { font-size: 16px; color: var(--ink); margin: 0 0 var(--s1); }
   .empty p { margin: 0 auto var(--s4); font-size: 14px; }
 
-  /* Your week: check-in and one-tap logging on the member's own journey. */
+  /* Your week: check-in and one-tap logging */
   .week { display: flex; flex-direction: column; gap: var(--s3); margin-bottom: var(--s4); }
   .quick { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); display: flex; align-items: center; gap: var(--s2); overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--s4)); padding: var(--s1) var(--s4); }
   .quick::-webkit-scrollbar { display: none; }
@@ -308,7 +352,7 @@
     .pill.on:hover:not(:disabled) { background-color: var(--green-hover); border-color: var(--green-hover); color: var(--on-accent); }
   }
 
-  /* Weekly check-in: big tappable rows with a custom check. */
+  /* Weekly check-in */
   .check { display: flex; gap: var(--s3); align-items: center; min-height: 56px; padding: var(--s3) var(--s4); margin: 0 0 var(--s2); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font-size: 15px; font-weight: 400; cursor: pointer; transition: transform 160ms var(--ease-out), border-color 160ms ease, background-color 160ms ease; }
   .check:active { transform: scale(0.985); }
   .check input { position: absolute; opacity: 0; width: 1px; height: 1px; }
@@ -321,12 +365,8 @@
   .check.done { cursor: default; background: var(--sunk); }
   .detail-field { margin: var(--s1) 0 var(--s3) var(--s6); }
   .detail-field[hidden] { display: none; }
-  .install { background: var(--green-soft); border-radius: var(--r-md); padding: var(--s3) var(--s4); font-size: 14px; }
-  .install b { color: var(--green); }
-  .install p { margin: 0; }
-  .install p + p { margin-top: var(--s2); }
 
-  /* Design 015: Library. One nav, aria-current marks the section (fill, not colour alone). */
+  /* Design 015: Library */
   .lib-nav ul { list-style: none; margin: 0 0 var(--s4); padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2); }
   .lib-nav a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s3); border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 600; text-decoration: none; }
   .lib-nav a[aria-current="page"] { background: var(--green); border-color: var(--green); color: var(--on-accent); }
@@ -363,7 +403,7 @@
   .foot a { color: var(--muted); }
   .foot-guide { display: inline-flex; align-items: center; gap: var(--s1); }
 
-  /* Press feedback and disabled states across all interactive controls. */
+  /* Press feedback and disabled states */
   a, button, summary { touch-action: manipulation; }
   a.card, .pick a, .btn, .linkbtn, nav.tabs a, .overview a, details.area > summary {
     transition: transform 160ms var(--ease-out), background-color 160ms ease, color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
@@ -391,7 +431,6 @@
     input:not([type="checkbox"]):not([type="radio"]):hover, select:hover, textarea:hover { border-color: var(--line-strong); }
   }
 
-  /* First paint: lists settle in with a short stagger. Seen weekly, so it earns its place. */
   .stagger > * { animation: arrive 260ms var(--ease-out) backwards; }
   .stagger > :nth-child(2) { animation-delay: 40ms; }
   .stagger > :nth-child(3) { animation-delay: 75ms; }
@@ -400,13 +439,12 @@
   .stagger > :nth-child(n+6) { animation-delay: 150ms; }
   @keyframes arrive { from { opacity: 0; transform: translateY(6px); } }
 
-  /* Loading bar: transform only, JS-scoped so no element starts hidden without JS. */
   #busy { display: none; }
   .js #busy { display: block; position: fixed; top: 0; left: 0; right: 0; height: 3px; background: var(--green); z-index: 10; transform: scaleX(0); transform-origin: left; opacity: 0; }
   .js #busy.on { opacity: 1; transform: scaleX(0.85); transition: transform 2.5s var(--ease-out); }
 
   @media (prefers-reduced-motion: reduce) {
-    .stagger > *, .flash { animation: none; }
+    .stagger > *, .flash, .celebrate { animation: none; }
     .pill, .check, .check .box, .choice-btn, .strip .gdot, .summary-item > summary { transition: none; }
     .js #busy.on { transition: none; }
     a, a.card, .pick a, .btn, .linkbtn, .overview a, details.area > summary, details.area > summary .ic, .summary-item .chev, .stage-card { transition: none; }
@@ -417,20 +455,19 @@
   @view-transition { navigation: auto; }
 </style>
 <script type="speculationrules">
-{"prefetch": [{"where": {"and": [{"href_matches": "/*"}, {"not": {"href_matches": "/dev/*"}}]}, "eagerness": "moderate"}]}
+{"prefetch": [{"where": {"and": [{"href_matches": "/*"}, {"not": {"href_matches": "/dev/*"}}, {"not": {"href_matches": "/auth/*"}}, {"not": {"href_matches": "/logout"}}]}, "eagerness": "moderate"}]}
 </script>
 </head>
 <body>
 <div id="busy" aria-hidden="true"></div>
 <main class="app">
-{% if chrome.dev_picker %}<div class="dev"><span>Dev preview · signed in as {{ chrome.viewer_name }}</span><a href="/dev/as">switch person</a></div>{% endif %}
+{% if chrome.signed_in_session %}<div class="session-bar"><span>Signed in as <b>{{ chrome.viewer_name }}</b></span><form method="post" action="/logout" class="inline"><button class="linkbtn"><span class="ic" aria-hidden="true">{{ crate::views::icons::LOG_OUT|safe }}</span>Sign out</button></form></div>{% else if chrome.dev_picker %}<div class="dev"><span>Dev preview · signed in as {{ chrome.viewer_name }}</span><span class="dev-links"><a href="/dev/as">switch person</a> · <a href="/login">email login</a></span></div>{% endif %}
 {% if !chrome.tabs.is_empty() %}<nav class="tabs" aria-label="Main">{% for t in chrome.tabs %}<a href="{{ t.href }}"{% if t.active %} class="on" aria-current="page"{% endif %}><span class="ic" aria-hidden="true">{{ t.icon|safe }}</span>{{ t.label }}</a>{% endfor %}</nav>{% endif %}
 {% if let Some(flash) = chrome.flash %}<div class="flash" role="status">{{ flash }}</div>{% endif %}
 {% block content %}{% endblock %}
-<footer class="foot"><p>A tool for discipleship, not a competition or a measure of faith. Only you and your CGL can see your journey.</p>{% if !chrome.tabs.is_empty() %}<p class="foot-links"><a class="foot-guide" href="/guide"><span class="ic" aria-hidden="true">{{ crate::views::icons::GUIDE|safe }}</span>Guide</a></p>{% endif %}</footer>
+<footer class="foot"><p>A tool for discipleship, not a competition or a measure of faith. Only you, your CGL, and your zone leader can see your journey. Giving stays private to you.</p>{% if !chrome.tabs.is_empty() %}<p class="foot-links"><a class="foot-guide" href="/guide"><span class="ic" aria-hidden="true">{{ crate::views::icons::GUIDE|safe }}</span>Guide</a></p>{% endif %}</footer>
 </main>
 <script>
-  // Progressive enhancement: pages work without this; it only shows that a tap registered.
   document.documentElement.classList.add("js");
   (() => {
     const busy = document.getElementById("busy");
@@ -444,12 +481,10 @@
       const button = e.submitter || e.target.querySelector("button");
       if (button) {
         if (button.disabled) { e.preventDefault(); return; }
-        // Disable after the browser has captured the form data.
         setTimeout(() => { button.disabled = true; button.setAttribute("aria-busy", "true"); button.dataset.label = button.textContent; button.textContent = "Saving…"; });
       }
       start();
     });
-    // Coming back with the Back button restores the page from cache: reset it.
     addEventListener("pageshow", (e) => {
       if (!e.persisted) return;
       busy.classList.remove("on");

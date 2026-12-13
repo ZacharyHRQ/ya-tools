@@ -1,16 +1,17 @@
 //! Page models for the askama templates. Everything here is display-ready text.
 
 use askama::Template;
-use journey_core::{AreaView, Catalogue, Item, ItemState, MemberInsights};
+use journey_core::{AreaView, Catalogue, GroupEngagement, Item, ItemState, MemberInsights};
 use time::Date;
 
-/// Shared page chrome: dev picker bar, tabs, flash message, viewer.
+/// Shared page chrome: dev picker / signed-in bar, tabs, flash message, viewer.
 pub struct Chrome {
     pub title: String,
     pub viewer_name: String,
     pub dev_picker: bool,
+    pub signed_in_session: bool,
     pub flash: Option<String>,
-    /// Tabs at the top; empty on pages outside the app (picker, errors, first-visit guide).
+    /// Tabs at the bottom; empty on pages outside the app (picker, auth, errors, first-visit guide).
     pub tabs: Vec<Tab>,
 }
 
@@ -37,6 +38,11 @@ pub mod icons {
     pub const GUIDE: &str = include_str!("../templates/icons/book-open.svg");
     pub const LOCK: &str = include_str!("../templates/icons/lock.svg");
     pub const LIBRARY: &str = include_str!("../templates/icons/library.svg");
+    pub const MAIL: &str = include_str!("../templates/icons/mail.svg");
+    pub const SHIELD: &str = include_str!("../templates/icons/shield.svg");
+    pub const COMPASS: &str = include_str!("../templates/icons/compass.svg");
+    pub const SPARKLES: &str = include_str!("../templates/icons/sparkles.svg");
+    pub const LOG_OUT: &str = include_str!("../templates/icons/log-out.svg");
 }
 
 pub struct Card {
@@ -67,6 +73,42 @@ pub struct OverallSummary {
     pub started: bool,
 }
 
+pub struct StageUpRow {
+    pub area_name: String,
+    pub stage_label: String,
+}
+
+pub struct GrowingRow {
+    pub area_name: String,
+    pub stage_label: String,
+    pub next_step: Option<String>,
+    pub log_href: Option<String>,
+}
+
+pub struct FirstStepRow {
+    pub area_name: String,
+    pub action_label: String,
+    pub log_href: String,
+}
+
+pub struct DailyVerseView {
+    pub reference: String,
+    pub category: String,
+    pub text: String,
+}
+
+pub struct RhythmView {
+    pub active_this_week: bool,
+    pub last_4_weeks: [bool; 4],
+    pub summary_line: String,
+}
+
+pub struct BadgeView {
+    pub title: String,
+    pub detail: String,
+    pub earned: bool,
+}
+
 #[derive(Template)]
 #[template(path = "journey.html")]
 pub struct JourneyPage {
@@ -75,9 +117,22 @@ pub struct JourneyPage {
     pub subtitle: String,
     pub log_href: String,
     pub back_href: Option<String>,
-    /// The viewer's own journey: show "Your week" with check-in and quick-log buttons.
+    /// The viewer's own journey: action-first layout, private goals, rhythm & badges.
     pub own: bool,
     pub quick: Vec<QuickLog>,
+    /// Recent stage-up celebration moments (past 7 days).
+    pub stage_ups: Vec<StageUpRow>,
+    /// Active growth categories ("Where you're growing").
+    pub growing: Vec<GrowingRow>,
+    /// First-step suggestions when no meaningful area has started yet.
+    pub first_steps: Vec<FirstStepRow>,
+    /// Daily practice verse from the Library/Quiz set.
+    pub daily_verse: Option<DailyVerseView>,
+    /// Private weekly rhythm & 30-day activity summary.
+    pub rhythm: Option<RhythmView>,
+    /// Derived personal milestone badges (private).
+    pub badges: Vec<BadgeView>,
+    pub earned_badge_count: usize,
     /// Design 007: the four stages, with the subject's overall stage marked.
     /// Empty when there are no staged areas.
     pub road: Vec<RoadStep>,
@@ -88,8 +143,9 @@ pub struct JourneyPage {
     pub overall_note: String,
     /// Design 007: the CG's shared focus, on a member's own page only.
     pub focus: Option<Vec<String>>,
-    /// Design 009: per-member category radar and personal insights.
+    /// Design 009: per-member category radar and personal insights (hidden below threshold).
     pub radar: Option<RadarChart>,
+    pub radar_pending_msg: Option<String>,
     /// Design 012: the viewer's own current goals (named for the shared goal_list.html).
     pub current: Vec<GoalRow>,
     pub cards: Vec<Card>,
@@ -214,11 +270,33 @@ pub struct QueueGroup {
 }
 
 pub struct MemberRow {
+    pub id: String,
     pub href: String,
     pub name: String,
     /// Design 007, e.g. "Overall: Stage 1 · Starting Out".
     pub overall: String,
     pub last_updated: String,
+    pub can_deactivate: bool,
+}
+
+pub struct EngagementView {
+    pub total_members: usize,
+    pub active_30d: usize,
+    pub active_7d: usize,
+    pub rate_30d_pct: u8,
+    pub entries_30d: usize,
+    pub quiet_names: Vec<String>,
+}
+
+pub fn engagement_view(eng: &GroupEngagement, name_of: &dyn Fn(&str) -> Option<String>) -> EngagementView {
+    EngagementView {
+        total_members: eng.total_members,
+        active_30d: eng.active_30d,
+        active_7d: eng.active_7d,
+        rate_30d_pct: eng.rate_30d_pct,
+        entries_30d: eng.entries_30d,
+        quiet_names: eng.quiet_member_ids.iter().filter_map(|id| name_of(id)).collect(),
+    }
 }
 
 #[derive(Template)]
@@ -233,6 +311,8 @@ pub struct CglHomePage {
 #[template(path = "members.html")]
 pub struct MembersPage {
     pub chrome: Chrome,
+    pub cgs: Vec<(String, String)>,
+    pub engagement: Option<EngagementView>,
     pub members: Vec<MemberRow>,
     /// Design 007: the shared focus members of this CG see (`None` below the minimum size).
     pub focus: Option<Vec<String>>,
@@ -240,6 +320,90 @@ pub struct MembersPage {
     pub trend: Option<TrendView>,
     /// Design 008: the CG laid out area by area.
     pub areas: Vec<GroupCard>,
+}
+
+pub struct ZoneCgSummary {
+    pub id: String,
+    pub name: String,
+    pub cgl_names: String,
+    pub member_count: usize,
+    pub active_30d: usize,
+    pub rate_30d_pct: u8,
+}
+
+#[derive(Template)]
+#[template(path = "zone_home.html")]
+pub struct ZoneHomePage {
+    pub chrome: Chrome,
+    pub first_name: String,
+    pub engagement: EngagementView,
+    pub groups: Vec<QueueGroup>,
+    pub cgs: Vec<ZoneCgSummary>,
+}
+
+#[derive(Template)]
+#[template(path = "zone_cg.html")]
+pub struct ZoneCgPage {
+    pub chrome: Chrome,
+    pub cg_name: String,
+    pub cgl_names: String,
+    pub engagement: EngagementView,
+    pub members: Vec<MemberRow>,
+    pub focus: Option<Vec<String>>,
+    pub trend: Option<TrendView>,
+    pub areas: Vec<GroupCard>,
+}
+
+pub struct AdminCgRow {
+    pub id: String,
+    pub name: String,
+    pub cgl_names: String,
+    pub member_count: usize,
+}
+
+pub struct AdminPersonRow {
+    pub id: String,
+    pub name: String,
+    pub email: String,
+    pub role: String,
+    pub role_label: &'static str,
+    pub cg_id: String,
+    pub cg_name: String,
+    pub is_self: bool,
+}
+
+#[derive(Template)]
+#[template(path = "admin.html")]
+pub struct AdminPage {
+    pub chrome: Chrome,
+    pub cgs: Vec<AdminCgRow>,
+    pub cg_options: Vec<(String, String)>,
+    pub active_people: Vec<AdminPersonRow>,
+    pub inactive_people: Vec<AdminPersonRow>,
+}
+
+#[derive(Template)]
+#[template(path = "login.html")]
+pub struct LoginPage {
+    pub chrome: Chrome,
+    pub dev_picker: bool,
+}
+
+#[derive(Template)]
+#[template(path = "login_sent.html")]
+pub struct LoginSentPage {
+    pub chrome: Chrome,
+    pub email: String,
+    pub dev_verify_url: Option<String>,
+}
+
+#[derive(Template)]
+#[template(path = "login_verify.html")]
+pub struct LoginVerifyPage {
+    pub chrome: Chrome,
+    pub valid: bool,
+    pub first_name: String,
+    pub token: String,
 }
 
 /// One area of the CGL's "Your CG by area" section.
@@ -506,7 +670,7 @@ pub struct CheckinRow {
     pub field_kind: &'static str,
     pub options: Vec<String>,
     pub placeholder: String,
-    /// Shared with the CGL before it counts.
+    /// Shared with the CGL/leader before it counts.
     pub waits: bool,
 }
 
@@ -563,9 +727,9 @@ pub fn flash_text(code: &str) -> Option<String> {
     Some(
         match code {
             "logged" => "Logged. It counts toward the journey.",
-            "logged-wait" => "Logged. It's waiting to share with your CGL.",
+            "logged-wait" => "Logged. It’s waiting to share with your leader.",
             "logged-for" => "Logged. It counts straight away and shows who added it.",
-            "already" => "That's already logged.",
+            "already" => "That’s already logged.",
             "confirmed" => "Confirmed.",
             "confirmed-all" => "Confirmed everything waiting (except items you want to chat about).",
             "chat" => "Note saved. The item stays open until you confirm it.",
@@ -575,6 +739,15 @@ pub fn flash_text(code: &str) -> Option<String> {
             "checkin" => "Thanks! Your week is logged.",
             "nothing" => "Tick at least one thing you did this week.",
             "changed" => "This item had already changed, so nothing was done.",
+            "signed-out" => "You’ve signed out.",
+            "cg-created" => "Cell group created.",
+            "person-added" => "Person added to the roster.",
+            "person-updated" => "Account updated.",
+            "cg-assigned" => "Cell group assignment updated.",
+            "deactivated" => "Account marked inactive. Their history is kept safely.",
+            "reactivated" => "Account reactivated.",
+            "member-added" => "Member added to your CG.",
+            "member-deactivated" => "Member marked inactive. Their history is kept safely.",
             _ => return None,
         }
         .to_string(),
@@ -647,7 +820,7 @@ pub fn card(head: CardHead, view: AreaView, this_year: i32) -> Card {
         } => {
             card.dots = (1..=4).map(|k| stage >= k).collect();
             card.headline = match stage {
-                0 => "Your first step is ahead".to_string(),
+                0 => "First step ahead".to_string(),
                 s => format!("Stage {s} · {}", stage_name(s as usize)),
             };
             card.progress_parts = if progress.is_empty() {
@@ -681,10 +854,10 @@ pub fn card(head: CardHead, view: AreaView, this_year: i32) -> Card {
     card
 }
 
-pub fn chip(state: ItemState, cgl_first_name: &str) -> (String, &'static str) {
+pub fn chip(state: ItemState, leader_first_name: &str) -> (String, &'static str) {
     match state {
         ItemState::Counts => ("Counts".into(), "counts"),
-        ItemState::Pending => (format!("Waiting to share with {cgl_first_name}"), "wait"),
+        ItemState::Pending => (format!("Waiting to share with {leader_first_name}"), "wait"),
         ItemState::LetsChat => ("Let’s chat".into(), "wait"),
         ItemState::Withdrawn => ("Withdrawn".into(), "gone"),
         ItemState::Voided => ("Removed".into(), "gone"),

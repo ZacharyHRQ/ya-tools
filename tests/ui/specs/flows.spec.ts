@@ -58,3 +58,36 @@ test("CGL confirms a waiting item", async ({ page, context, baseURL }) => {
   await expect(page.locator(".flash")).toHaveText("Confirmed.");
   await expect(page.getByRole("button", { name: "Confirm", exact: true })).toHaveCount(before - 1);
 });
+
+test("magic-link login flow signs in and signs out", async ({ page }) => {
+  await page.goto("/login");
+  await page.locator("#email").fill("daniel@brighton.example");
+  await page.getByRole("button", { name: "Send sign-in link" }).click();
+  await expect(page.locator("h1")).toContainText("Check your inbox");
+  await page.getByRole("link", { name: "Open sign-in link" }).click();
+  await expect(page.locator("h1")).toContainText("Welcome back, Daniel");
+  await page.getByRole("button", { name: "Complete sign-in" }).click();
+  await page.getByRole("link", { name: "Start my journey" }).click();
+  await expect(page.locator("h1")).toContainText("Hi Daniel");
+  await expect(page.locator(".session-bar")).toContainText("Signed in as Daniel Lim");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.locator(".flash")).toContainText("signed out");
+});
+
+test("Super Admin (Huiting) confirms CGL item and adds a member in Admin", async ({ page, context, baseURL }) => {
+  await signIn(context, baseURL!, "huiting");
+  await page.goto("/");
+  await expect(page.locator(".engage-card")).toContainText("Past 30 days");
+  await expect(page.getByText("Psalm 119:105")).toBeVisible();
+  await page.getByRole("button", { name: "Confirm", exact: true }).first().click();
+  await expect(page.locator(".flash")).toHaveText("Confirmed.");
+
+  await page.goto("/admin");
+  await page.locator("summary", { hasText: "New member, CGL, or Zone Leader" }).click();
+  await page.locator("#new-name").fill("Rachel UI");
+  await page.locator("#new-email").fill(`rachel.ui.${Date.now()}@brighton.example`);
+  await page.getByRole("button", { name: "Add person" }).click();
+  await expect(page.locator(".flash")).toContainText("Person added");
+  await expect(page.getByText("Rachel UI", { exact: true })).toBeVisible();
+});
