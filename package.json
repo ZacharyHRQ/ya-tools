@@ -1,0 +1,19 @@
+{
+  "name": "brighton-journey",
+  "private": true,
+  "scripts": {
+    "env:load": "varlock load",
+    "env:load:dev": "APP_ENV=dev varlock load",
+    "env:load:uat": "APP_ENV=uat varlock load",
+    "env:load:prod": "APP_ENV=production varlock load",
+    "env:scan": "varlock scan",
+    "dev": "APP_ENV=dev varlock run -- npx wrangler dev --local --env dev",
+    "dev:uat": "APP_ENV=uat varlock run -- npx wrangler dev --local --env uat",
+    "deploy:dev": "APP_ENV=dev varlock run -- npx wrangler deploy --env dev",
+    "deploy:uat": "APP_ENV=uat varlock run -- npx wrangler deploy --env uat",
+    "test:ui": "APP_ENV=dev varlock run -- bash -c 'cd tests/ui && npx playwright test'"
+  },
+  "devDependencies": {
+    "varlock": "^1.26.0"
+  }
+}

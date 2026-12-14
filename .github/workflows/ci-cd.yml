@@ -80,6 +80,14 @@ jobs:
       - name: Install Wrangler CLI
         run: npm install -g wrangler@4
 
+      - name: Validate env schema & scan for secrets (Varlock)
+        run: |
+          npm ci
+          APP_ENV=dev npx varlock load
+          APP_ENV=uat npx varlock load
+          APP_ENV=production npx varlock load
+          npx varlock scan
+
       - name: Build Wasm Worker
         run: cd crates/web && worker-build --release
 
@@ -189,6 +197,13 @@ jobs:
 
       - name: Install Wrangler CLI
         run: npm install -g wrangler@4
+
+      - name: Validate target env schema (Varlock)
+        env:
+          TARGET_ENV: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'dev' }}
+        run: |
+          npm ci
+          APP_ENV="$TARGET_ENV" npx varlock load
 
       - name: Apply D1 migrations & deploy Worker
         env:
