@@ -63,22 +63,29 @@ test("the tab bar sits at the bottom of the screen and stays there when scrollin
   expect(foot.y + foot.height).toBeLessThanOrEqual(barTop);
 });
 
-test("Anime.js motion assets load cleanly and respect prefers-reduced-motion", async ({ page, context, baseURL }) => {
+test("Two.js & Anime.js storyboard assets load cleanly and respect prefers-reduced-motion", async ({ page, context, baseURL }) => {
   await signIn(context, baseURL!, "daniel");
   const errors = watchErrors(page);
   const res = await page.goto("/");
   expect(res?.status()).toBe(200);
   const animeRes = await page.request.get("/assets/anime.umd.min.js");
   expect(animeRes.status()).toBe(200);
+  const twoRes = await page.request.get("/assets/two.min.js");
+  expect(twoRes.status()).toBe(200);
   const motionRes = await page.request.get("/assets/motion.js");
   expect(motionRes.status()).toBe(200);
 
+  await expect(page.locator(".storyboard-stage")).toBeVisible();
   const state = await page.evaluate(() => ({
     version: (window as unknown as { anime?: { version?: string } }).anime?.version,
+    hasTwo: typeof (window as unknown as { Two?: unknown }).Two === "function",
     hasMotionClass: document.documentElement.classList.contains("js-motion"),
+    roadPath: document.getElementById("road-base-path")?.getAttribute("d") ?? "",
   }));
   expect(state.version).toBe("5.0.1");
+  expect(state.hasTwo).toBe(true);
   expect(state.hasMotionClass).toBe(true);
+  expect(state.roadPath.length).toBeGreaterThan(20);
   await expectNoOverflow(page);
   expect(errors).toEqual([]);
 

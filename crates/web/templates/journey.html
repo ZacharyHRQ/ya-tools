@@ -12,28 +12,88 @@
 
 {% if own %}
 {% if let Some(s) = story %}
-<section class="story-hero" aria-label="Your chapter on the Brighton Road">
-  <div class="story-top">
-    <div>
-      <span class="chapter-pill">Chapter {{ s.number }} of 4</span>
-      <h2>{{ s.title }}</h2>
-      <p class="story-tagline">{{ s.tagline }}</p>
+<section class="storyboard-stage scene-{{ s.scene_key }}" data-stage="{{ s.reached_stage }}" aria-label="Your chapter on the Brighton Road">
+  <div class="storyboard-canvas" data-scene="{{ s.scene_key }}" aria-hidden="true"></div>
+  <svg class="storyboard-art" viewBox="0 0 360 132" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <radialGradient id="sb-sun-glow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#fef3c7" stop-opacity="0.95"/>
+        <stop offset="55%" stop-color="#fbbf24" stop-opacity="0.45"/>
+        <stop offset="100%" stop-color="#fbbf24" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="sb-road-shine" x1="0%" y1="100%" x2="80%" y2="0%">
+        <stop offset="0%" stop-color="#fde68a" stop-opacity="0.92"/>
+        <stop offset="100%" stop-color="#fef3c7" stop-opacity="0.35"/>
+      </linearGradient>
+    </defs>
+    <!-- Sun & rays -->
+    <circle cx="282" cy="40" r="46" fill="url(#sb-sun-glow)" class="sb-sun"/>
+    <g class="sb-rays" style="transform-box: view-box; transform-origin: 282px 40px;" stroke="#fef3c7" stroke-opacity="0.28" stroke-width="1.6" stroke-linecap="round">
+      <line x1="282" y1="6" x2="282" y2="16"/>
+      <line x1="282" y1="64" x2="282" y2="74"/>
+      <line x1="248" y1="40" x2="258" y2="40"/>
+      <line x1="306" y1="40" x2="316" y2="40"/>
+      <line x1="258" y1="16" x2="265" y2="23"/>
+      <line x1="299" y1="57" x2="306" y2="64"/>
+      <line x1="306" y1="16" x2="299" y2="23"/>
+      <line x1="265" y1="57" x2="258" y2="64"/>
+    </g>
+    <circle cx="282" cy="40" r="15" fill="#fef3c7" class="sb-sun"/>
+
+    <!-- Layered hills -->
+    <path d="M0 96 Q88 64 176 92 T360 76 L360 132 L0 132 Z" fill="rgba(255,255,255,0.12)"/>
+    <path d="M0 108 Q96 86 196 104 T360 94 L360 132 L0 132 Z" fill="rgba(12,24,21,0.22)"/>
+
+    <!-- Chapter scenic details -->
+    {% if s.scene_key == "stream" %}
+    <path d="M20 132 Q125 112 200 116 T335 102" fill="none" stroke="#a5f3fc" stroke-opacity="0.55" stroke-width="7" stroke-linecap="round"/>
+    {% else if s.scene_key == "hill" %}
+    <g fill="rgba(12,24,21,0.42)">
+      <rect x="252" y="64" width="14" height="22" rx="1"/>
+      <rect x="268" y="58" width="16" height="28" rx="1"/>
+      <rect x="286" y="66" width="12" height="20" rx="1"/>
+    </g>
+    <g fill="#fde68a">
+      <rect x="256" y="69" width="3" height="4" rx="0.5"/>
+      <rect x="273" y="64" width="4" height="5" rx="0.5"/>
+      <rect x="290" y="71" width="3" height="4" rx="0.5"/>
+    </g>
+    {% else if s.scene_key == "harvest" %}
+    <g stroke="#fde68a" stroke-opacity="0.65" stroke-width="1.8" stroke-linecap="round" fill="none">
+      <path d="M36 126 Q34 112 42 104 M42 126 Q42 110 49 103 M48 126 Q50 113 55 106"/>
+      <circle cx="318" cy="84" r="3.5" fill="#fde68a" stroke="none"/>
+      <circle cx="332" cy="89" r="2.5" fill="#fef3c7" stroke="none"/>
+    </g>
+    {% endif %}
+
+    <!-- Sunlit winding Emmaus road -->
+    <path class="sb-road" d="M44 132 C98 112, 162 118, 224 98 C252 90, 272 82, 286 74" fill="none" stroke="url(#sb-road-shine)" stroke-width="8" stroke-linecap="round"/>
+
+    <!-- Journeying with Christ: two companions walking side by side -->
+    <g transform="translate(118, 84)" fill="#fef3c7">
+      <!-- Companion figure (Christ) slightly taller with shepherd staff & soft halo -->
+      <circle cx="11" cy="7" r="7" fill="rgba(254,243,199,0.28)"/>
+      <circle cx="11" cy="7" r="4" fill="#ffffff"/>
+      <path d="M5 13 C5 12 17 12 17 13 L19 29 L14 29 L13 38 L9 38 L8 29 L4 29 Z" fill="#fef3c7"/>
+      <line x1="2" y1="8" x2="5" y2="38" stroke="#fde68a" stroke-width="1.6" stroke-linecap="round"/>
+      <!-- Pilgrim disciple beside Him -->
+      <circle cx="28" cy="10" r="3.6" fill="#ffffff"/>
+      <path d="M23 15 C23 14 33 14 33 15 L35 29 L31 29 L30 38 L26 38 L25 29 L21 29 Z" fill="#d1fae5"/>
+    </g>
+  </svg>
+  <div class="storyboard-overlay">
+    <div class="storyboard-top">
+      <span class="chapter-pill">Chapter {{ s.number }} of 4 · {{ s.scene_name }}</span>
+      <span class="meta">Stage {{ s.reached_stage }}/4</span>
     </div>
-    <div class="chapter-emblem" data-stage="{{ s.reached_stage }}" aria-hidden="true">
-      <svg viewBox="0 0 64 64" width="56" height="56">
-        <circle cx="32" cy="32" r="28" fill="var(--surface)" stroke="var(--green)" stroke-width="2" stroke-opacity="0.24"/>
-        <path d="M32 48V20" fill="none" stroke="var(--green)" stroke-width="2.5" stroke-linecap="round"/>
-        <path d="M32 38c-7 0-11-4-11-10c6 0 11 4 11 10Z" fill="{% if s.number >= 1 %}var(--green-soft){% else %}none{% endif %}" stroke="var(--green)" stroke-width="1.8"/>
-        <path d="M32 32c7 0 11-4 11-10c-6 0-11 4-11 10Z" fill="{% if s.number >= 2 %}var(--green-soft){% else %}none{% endif %}" stroke="var(--green)" stroke-width="1.8"/>
-        <circle cx="32" cy="17" r="4.5" fill="{% if s.number >= 3 %}var(--green){% else %}var(--surface){% endif %}" stroke="var(--green)" stroke-width="1.8"/>
-        {% if s.number >= 4 %}<circle cx="32" cy="17" r="8" fill="none" stroke="var(--amber)" stroke-width="1.6" stroke-dasharray="2 3"/>{% endif %}
-      </svg>
+    <h2>{{ s.title }}</h2>
+    <p class="storyboard-scripture">{{ s.scripture_hint }}</p>
+    <p class="story-tagline">{{ s.tagline }}</p>
+    <div class="companion-bubble"><span class="ic" aria-hidden="true">{{ crate::views::icons::SPROUT|safe }}</span><span>{{ s.companion_msg }}</span></div>
+    <div class="chapter-meter">
+      <div class="chapter-bar" role="img" aria-label="{{ s.progress_label }}"><div class="chapter-fill" style="width: {{ s.progress_pct }}%;"></div></div>
+      <div class="meta">{{ s.progress_label }}</div>
     </div>
-  </div>
-  <div class="companion-bubble"><span class="ic" aria-hidden="true">{{ crate::views::icons::SPROUT|safe }}</span><span>{{ s.companion_msg }}</span></div>
-  <div class="chapter-meter">
-    <div class="chapter-bar" role="img" aria-label="{{ s.progress_label }}"><div class="chapter-fill" style="width: {{ s.progress_pct }}%;"></div></div>
-    <div class="meta">{{ s.progress_label }}</div>
   </div>
 </section>
 {% endif %}
@@ -69,32 +129,63 @@
     <h2>{% if !growing.is_empty() %}Where you’re growing{% else %}First steps ahead{% endif %}</h2>
     <span class="meta">Tap a stone</span>
   </div>
-  <ol class="trail-list" aria-label="Categories along your trail">
-    {% for n in trail %}
-    <li class="trail-step {{ n.lane_class }} is-{{ n.status }}">
-      {% if n.status == "current" %}<span class="trail-badge-float" aria-hidden="true">Next step</span>{% endif %}
-      <button
-        type="button"
-        class="trail-node is-{{ n.status }}"
-        data-area-id="{{ n.area_id }}"
-        data-area-name="{{ n.area_name }}"
-        data-stage="{{ n.stage_label }}"
-        data-verse="{{ n.verse_text }}"
-        data-verse-ref="{{ n.verse_ref }}"
-        data-next="{{ n.next_step }}"
-        data-log-href="{{ n.log_href }}"
-        data-log-label="{{ n.log_label }}"
-        data-area-href="{{ n.area_href }}"
-        data-private="{% if n.private_only %}1{% else %}0{% endif %}"
-        aria-label="{{ n.area_name }} · {{ n.stage_label }}">
-        <span class="trail-ring" aria-hidden="true">{{ n.icon_svg|safe }}</span>
-        {% if n.status == "done" %}<span class="trail-sub-badge ok" aria-hidden="true">✓</span>{% else if n.private_only %}<span class="trail-sub-badge lock" aria-hidden="true">🔒</span>{% else if n.status == "waiting" %}<span class="trail-sub-badge wait" aria-hidden="true">…</span>{% endif %}
-      </button>
-      <span class="trail-label">{{ n.short_name }}</span>
-      <span class="trail-meta">{% if n.private_only %}Private · {% endif %}{{ n.stage_label }}</span>
-    </li>
-    {% endfor %}
-  </ol>
+  <div class="trail-canvas-wrap">
+    <svg class="trail-svg-road" aria-hidden="true">
+      <defs>
+        <linearGradient id="road-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#34d399"/>
+          <stop offset="55%" stop-color="#0f766e"/>
+          <stop offset="100%" stop-color="#f59e0b"/>
+        </linearGradient>
+      </defs>
+      <path id="road-base-path" d="" fill="none" stroke="#d8d1c2" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+      <path id="road-curb-path" d="" fill="none" stroke="#f7f4ec" stroke-width="3" stroke-dasharray="6 8" stroke-linecap="round"/>
+      <path id="road-progress-path" d="" fill="none" stroke="url(#road-grad)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+      <g class="road-beacon" hidden>
+        <circle cx="0" cy="0" r="11" fill="#fde68a" opacity="0.5"/>
+        <circle cx="0" cy="0" r="6" fill="#f59e0b" stroke="#ffffff" stroke-width="2"/>
+      </g>
+    </svg>
+    <ol class="trail-list" aria-label="Categories along your trail">
+      {% for n in trail %}
+      <li class="trail-step {{ n.lane_class }} is-{{ n.status }}">
+        {% if !n.landmark_kind.is_empty() %}
+        <span class="trail-landmark" aria-hidden="true">
+          {% if n.landmark_kind == "lantern" %}
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l1 4H8z"/><rect x="7" y="8" width="10" height="10" rx="2"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="8" y1="20" x2="16" y2="20"/></svg>
+          {% else if n.landmark_kind == "olive" %}
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 20V7"/><path d="M12 14c-4 0-7-2.5-7-6 3.5 0 7 2 7 6Z"/><path d="M12 10c4 0 7-2.5 7-6-3.5 0-7 2-7 6Z"/></svg>
+          {% else if n.landmark_kind == "boat" %}
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M12 4l7 9h-7z"/><path d="M3 17h18l-3 4H6z"/></svg>
+          {% else %}
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 19 6-9 5 6 3-4 4 7z"/></svg>
+          {% endif %}
+        </span>
+        {% endif %}
+        {% if n.status == "current" %}<span class="trail-badge-float" aria-hidden="true">Next step</span>{% endif %}
+        <button
+          type="button"
+          class="trail-node {{ n.color_key }} is-{{ n.status }}"
+          data-area-id="{{ n.area_id }}"
+          data-area-name="{{ n.area_name }}"
+          data-stage="{{ n.stage_label }}"
+          data-verse="{{ n.verse_text }}"
+          data-verse-ref="{{ n.verse_ref }}"
+          data-next="{{ n.next_step }}"
+          data-log-href="{{ n.log_href }}"
+          data-log-label="{{ n.log_label }}"
+          data-area-href="{{ n.area_href }}"
+          data-private="{% if n.private_only %}1{% else %}0{% endif %}"
+          aria-label="{{ n.area_name }} · {{ n.stage_label }}">
+          <span class="trail-ring" aria-hidden="true">{{ n.icon_svg|safe }}</span>
+          {% if n.status == "done" %}<span class="trail-sub-badge ok" aria-hidden="true">✓</span>{% else if n.private_only %}<span class="trail-sub-badge lock" aria-hidden="true">🔒</span>{% else if n.status == "waiting" %}<span class="trail-sub-badge wait" aria-hidden="true">…</span>{% endif %}
+        </button>
+        <span class="trail-label">{{ n.short_name }}</span>
+        <span class="trail-meta">{% if n.private_only %}Private · {% endif %}{{ n.stage_label }}</span>
+      </li>
+      {% endfor %}
+    </ol>
+  </div>
 
   {% if !growing.is_empty() || !first_steps.is_empty() %}
   <details style="margin-top: var(--s3);">

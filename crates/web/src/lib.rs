@@ -284,19 +284,19 @@ fn overall_label(stage: Option<u8>) -> String {
     }
 }
 
-fn trail_badge(area_id: &str) -> (&'static str, &'static str) {
+fn trail_badge(area_id: &str) -> (&'static str, &'static str, &'static str) {
     match area_id {
-        "word" => ("Word", icons::GUIDE),
-        "membership" => ("Membership", icons::MEMBERS),
-        "giving" => ("Giving", icons::LOCK),
-        "serving" => ("Serving", icons::SPROUT),
-        "mentoring" => ("Mentoring", icons::COMPASS),
-        "prayer" => ("Prayer", icons::FLAME),
-        "equipping" => ("Equipping", icons::AWARD),
-        "missions" => ("Missions", icons::GLOBE),
-        "goodworks" => ("Good Works", icons::HEART),
-        "evangelism" => ("Evangelism", icons::MESSAGE),
-        _ => ("Growth", icons::SPROUT),
+        "word" => ("Word", icons::GUIDE, "c-word"),
+        "membership" => ("Membership", icons::MEMBERS, "c-membership"),
+        "giving" => ("Giving", icons::LOCK, "c-giving"),
+        "serving" => ("Serving", icons::SPROUT, "c-serving"),
+        "mentoring" => ("Mentoring", icons::COMPASS, "c-mentoring"),
+        "prayer" => ("Prayer", icons::FLAME, "c-prayer"),
+        "equipping" => ("Equipping", icons::AWARD, "c-equipping"),
+        "missions" => ("Missions", icons::GLOBE, "c-missions"),
+        "goodworks" => ("Good Works", icons::HEART, "c-goodworks"),
+        "evangelism" => ("Evangelism", icons::MESSAGE, "c-evangelism"),
+        _ => ("Growth", icons::SPROUT, "c-serving"),
     }
 }
 
@@ -974,13 +974,33 @@ impl App {
         } else {
             format!("{ready} of {total} categories at Chapter {number}")
         };
-        let tagline = match number {
-            1 => "Laying foundations of faith and taking your first steps with Jesus.",
-            2 => "Deepening roots in spiritual habits and serving in community.",
-            3 => "Stepping outward to bless others and share the gospel.",
-            _ => "Walking alongside others and passing on what you’ve learnt.",
-        }
-        .to_string();
+        let (scene_key, scene_name, scripture_hint, tagline) = match number {
+            1 => (
+                "dawn",
+                "The Dawn Road",
+                "“Follow Me, and I will make you fishers of men.” · Matthew 4:19",
+                "Laying foundations of faith and taking your first steps with Jesus.",
+            ),
+            2 => (
+                "stream",
+                "By Living Waters",
+                "“Like a tree planted by streams of water.” · Psalm 1:3",
+                "Deepening roots in spiritual habits and serving in community.",
+            ),
+            3 => (
+                "hill",
+                "City on a Hill",
+                "“A city set on a hill cannot be hidden.” · Matthew 5:14",
+                "Stepping outward to bless others and share the gospel.",
+            ),
+            _ => (
+                "harvest",
+                "The Golden Harvest",
+                "“Entrust these to faithful people who teach others.” · 2 Timothy 2:2",
+                "Walking alongside others and passing on what you’ve learnt.",
+            ),
+        };
+        let tagline = tagline.to_string();
         let companion_msg = if has_stage_up {
             "New step reached this week! Pause and thank God for your growth."
         } else if rhythm.is_some_and(|r| r.active_this_week) {
@@ -996,6 +1016,9 @@ impl App {
             number,
             reached_stage,
             title: stage_name(number as usize).to_string(),
+            scene_key,
+            scene_name,
+            scripture_hint,
             tagline,
             companion_msg,
             progress_pct,
@@ -1051,7 +1074,7 @@ impl App {
             } else {
                 "ahead"
             };
-            let (short_name, icon_svg) = trail_badge(&area.id);
+            let (short_name, icon_svg, color_key) = trail_badge(&area.id);
             let (verse_text, verse_ref) = card.verse.clone().unwrap_or_default();
             let next_step = card
                 .next_step
@@ -1067,7 +1090,9 @@ impl App {
                     area_id: area.id.clone(),
                     area_name: area.name.clone(),
                     short_name: short_name.to_string(),
+                    color_key,
                     lane_class: "lane-c",
+                    landmark_kind: "",
                     status,
                     stage_label: card.headline.clone(),
                     verse_text,
@@ -1097,11 +1122,15 @@ impl App {
         }
 
         const LANES: [&str; 4] = ["lane-c", "lane-l", "lane-c", "lane-r"];
+        const LANDMARKS: [&str; 4] = ["lantern", "olive", "boat", "hill"];
         let trail = raw_nodes
             .into_iter()
             .enumerate()
             .map(|(i, (mut n, _))| {
                 n.lane_class = LANES[i % LANES.len()];
+                if i % 2 == 1 {
+                    n.landmark_kind = LANDMARKS[(i / 2) % LANDMARKS.len()];
+                }
                 n
             })
             .collect();
@@ -2777,6 +2806,7 @@ const ICON_512: &[u8] = include_bytes!("../static/icon-512.png");
 const ICON_MASKABLE: &[u8] = include_bytes!("../static/icon-maskable-512.png");
 const APPLE_TOUCH: &[u8] = include_bytes!("../static/apple-touch-icon.png");
 const ANIME_JS: &[u8] = include_bytes!("../static/anime.umd.min.js");
+const TWO_JS: &[u8] = include_bytes!("../static/two.min.js");
 const MOTION_JS: &[u8] = include_bytes!("../static/motion.js");
 
 /// The web app manifest, icons, and progressive motion assets.
@@ -2791,6 +2821,7 @@ fn app_assets(req: &Request) -> Result<Option<Response>> {
         "/icons/icon-maskable-512.png" => (ICON_MASKABLE, "image/png"),
         "/icons/apple-touch-icon.png" | "/apple-touch-icon.png" => (APPLE_TOUCH, "image/png"),
         "/assets/anime.umd.min.js" => (ANIME_JS, "application/javascript; charset=utf-8"),
+        "/assets/two.min.js" => (TWO_JS, "application/javascript; charset=utf-8"),
         "/assets/motion.js" => (MOTION_JS, "application/javascript; charset=utf-8"),
         _ => return Ok(None),
     };
