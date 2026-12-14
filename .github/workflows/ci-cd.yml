@@ -37,11 +37,53 @@ jobs:
           cache: "true"
           warm-toolchain: "false"
 
-      - name: Cache Blaze native & clang artifacts
+      - name: Cache pinned Linux ARM64 Clang shelf
+        uses: actions/cache@v4
+        with:
+          path: ~/.blaze/toolchain/clang
+          key: blaze-clang-23.1.4-linux-arm64-9b27cf263d711aa6ebfd4045ab241d947bd09b3cd19ffa5728f48a80c9eb3a91
+
+      - name: Pre-seed pinned Linux ARM64 Clang shelf
+        # Mirrors indexable-inc/blaze/.github/actions/blaze/ensure-clang.sh so Blaze 0.20261208.0
+        # hits EnsureOutcome::Hit (0 ms) instead of stalling inside blaze-http h1 during Dispatch.
+        run: |
+          set -euo pipefail
+          SHA="9b27cf263d711aa6ebfd4045ab241d947bd09b3cd19ffa5728f48a80c9eb3a91"
+          TOP="LLVM-23.1.4-Linux-ARM64"
+          URL="https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.4/${TOP}.tar.xz"
+          SHELF_ROOT="${HOME}/.blaze/toolchain/clang"
+          SHELF_DIR="${SHELF_ROOT}/${SHA}"
+          if [ -x "${SHELF_DIR}/bin/clang-23" ] && [ -d "${SHELF_DIR}/lib/clang/23" ] && [ -r "${SHELF_DIR}/lib/libclang.so" ]; then
+            echo "Clang 23.1.4 shelf already present at ${SHELF_DIR}"
+            exit 0
+          fi
+          mkdir -p "${SHELF_ROOT}"
+          ARCHIVE="$(mktemp /tmp/blaze-clang.XXXXXXXX.tar.xz)"
+          STAGE="${SHELF_DIR}.stage.$$"
+          trap 'rm -rf "${ARCHIVE}" "${STAGE}"' EXIT
+          mkdir -p "${STAGE}"
+          echo "Downloading ${URL}..."
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 --max-time 600 "${URL}" -o "${ARCHIVE}"
+          ACTUAL_SHA="$(sha256sum "${ARCHIVE}" | awk '{print $1}')"
+          [ "${ACTUAL_SHA}" = "${SHA}" ] || { echo "::error::SHA-256 mismatch: expected ${SHA}, got ${ACTUAL_SHA}"; exit 1; }
+          tar -xJf "${ARCHIVE}" -C "${STAGE}" --strip-components=1 --wildcards \
+            "${TOP}/bin/clang" \
+            "${TOP}/bin/clang++" \
+            "${TOP}/bin/clang-23" \
+            "${TOP}/bin/lld" \
+            "${TOP}/bin/ld.lld" \
+            "${TOP}/bin/llvm-ar" \
+            "${TOP}/bin/llvm-nm" \
+            "${TOP}/lib/clang" \
+            "${TOP}/lib/libclang.so*"
+          rm -rf "${SHELF_DIR}"
+          mv "${STAGE}" "${SHELF_DIR}"
+          echo "Verified clang-23.1.4 shelf at ${SHELF_DIR}"
+
+      - name: Cache Blaze native artifacts
         uses: actions/cache@v4
         with:
           path: |
-            ~/.blaze/toolchain/clang
             ~/.blaze/native-code-v1
             ~/.blaze/build-script
           key: blaze-native-v1-linux-arm64-0.20261208.0-${{ hashFiles('**/Cargo.lock', '**/Cargo.toml') }}
