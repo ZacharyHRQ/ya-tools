@@ -34,6 +34,7 @@ tools/
 
 # Node & Varlock local overrides / secret files (keep .env.schema, .env.dev, .env.uat, .env.production tracked)
 node_modules/
+.blaze/
 .env
 .env.local
 .env.*.local

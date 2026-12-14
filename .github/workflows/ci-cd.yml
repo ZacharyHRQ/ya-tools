@@ -1,21 +1,10 @@
-name: CI & CD
+name: CI
 
 on:
   pull_request:
     branches: [main]
   push:
     branches: [main]
-  workflow_dispatch:
-    inputs:
-      environment:
-        description: Cloudflare environment to deploy
-        required: true
-        default: dev
-        type: choice
-        options:
-          - dev
-          - uat
-          - production
 
 concurrency:
   group: ci-cd-${{ github.ref }}
@@ -27,26 +16,40 @@ env:
 
 jobs:
   rust:
-    name: Rust fmt, clippy & unit tests
-    runs-on: ubuntu-latest
+    name: Rust fmt, Blaze check & unit tests
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@1.91
         with:
-          targets: wasm32-unknown-unknown
-          components: rustfmt, clippy
+          components: rustfmt
 
-      - uses: Swatinem/rust-cache@v2
+      - name: Cache Blaze store & toolchain
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.blaze/store
+            ~/.blaze/toolchain
+            ~/.blaze/sources
+            ~/.blaze/native-sysroot-v1
+          key: blaze-0.20261202.1-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: blaze-0.20261202.1-${{ runner.os }}-
+
+      - name: Install Blaze
+        run: |
+          # Pinned away from 0.20261203.1 (indexable-inc/blaze#3167 FEAT_CSSC SIGILL on ARM64 without CSSC)
+          curl -fsSL https://ix.dev/blaze | sh -s -- --version 0.20261202.1 --no-man --no-completions
+          echo "$HOME/.blaze/bin" >> "$GITHUB_PATH"
 
       - name: Check formatting
-        run: cargo fmt --check
+        run: find crates -name '*.rs' -print0 | xargs -0 rustfmt --edition 2024 --check
 
-      - name: Run clippy
-        run: cargo clippy --all-targets -- -D warnings
+      - name: Check journey-core with Blaze
+        run: blaze check -p journey-core
 
-      - name: Run journey-core unit tests
-        run: cargo test -p journey-core
+      - name: Run journey-core unit tests with Blaze
+        run: blaze test -p journey-core
 
   e2e:
     name: Wasm build, D1 upgrade, smoke & Playwright
@@ -155,67 +158,3 @@ jobs:
           name: playwright-report
           path: tests/ui/playwright-report
           retention-days: 7
-
-  deploy:
-    name: Deploy to Cloudflare Workers
-    runs-on: ubuntu-latest
-    needs: [rust, e2e]
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-    steps:
-      - name: Check Cloudflare credentials
-        run: |
-          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
-            echo "::error::Missing CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID repository secret. Add both in GitHub Settings -> Secrets and variables -> Actions."
-            exit 1
-          fi
-
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - uses: dtolnay/rust-toolchain@1.91
-        with:
-          targets: wasm32-unknown-unknown
-
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Cache worker-build
-        id: worker-build-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cargo/bin/worker-build
-          key: worker-build-0.8.7-${{ runner.os }}
-
-      - name: Install worker-build
-        if: steps.worker-build-cache.outputs.cache-hit != 'true'
-        run: cargo install worker-build --version 0.8.7 --locked
-
-      - name: Install Wrangler CLI
-        run: npm install -g wrangler@4
-
-      - name: Validate target env schema (Varlock)
-        env:
-          TARGET_ENV: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'dev' }}
-        run: |
-          npm ci
-          APP_ENV="$TARGET_ENV" npx varlock load
-
-      - name: Apply D1 migrations & deploy Worker
-        env:
-          TARGET_ENV: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'dev' }}
-        run: |
-          if [ "$TARGET_ENV" = "production" ]; then
-            wrangler d1 migrations apply brighton-journey --remote
-            wrangler deploy
-          elif [ "$TARGET_ENV" = "uat" ]; then
-            wrangler d1 migrations apply brighton-journey-uat --remote --env uat
-            wrangler deploy --env uat
-          else
-            wrangler d1 migrations apply brighton-journey-dev --remote --env dev
-            wrangler deploy --env dev
-          fi

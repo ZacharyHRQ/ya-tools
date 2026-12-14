@@ -116,7 +116,7 @@
       const options = shuffle([answer, ...distractors]);
       const letters = ["A", "B", "C", "D"];
 
-      choicesEl.innerHTML = "";
+      choicesEl.replaceChildren();
       options.forEach((opt, i) => {
         const btn = document.createElement("button");
         btn.type = "button";

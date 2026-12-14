@@ -240,8 +240,12 @@
           two.renderer.setSize(host.clientWidth, host.clientHeight);
         });
         ro.observe(host);
+        return { two, ro };
       }
+      return { two, ro: null };
+      return { two, ro };
     } catch {
+      return null;
       // Fallback cleanly to SVG/CSS gradient background if Canvas renderer is unavailable.
     }
   };
@@ -284,23 +288,25 @@
           if (areaEl) areaEl.href = btn.dataset.areaHref || "/";
 
           sheet.showModal();
-          if (canAnimate) {
-            window.anime.animate(sheet, {
-              translateY: [22, 0],
-              opacity: [0, 1],
-              duration: 240,
-              ease: "outCubic",
-            });
-          }
         });
       });
 
       if (closeBtn) {
         closeBtn.addEventListener("click", () => sheet.close());
       }
-      sheet.addEventListener("click", (e) => {
-        if (e.target === sheet) sheet.close();
-      });
+      if (!("closedBy" in HTMLDialogElement.prototype)) {
+        const outside = (e, dlg) => {
+          const r = dlg.getBoundingClientRect();
+          return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+        };
+        let pressedOutside = false;
+        sheet.addEventListener("pointerdown", (e) => {
+          pressedOutside = outside(e, sheet);
+        });
+        sheet.addEventListener("pointerup", (e) => {
+          if (pressedOutside && outside(e, sheet)) sheet.close();
+        });
+      }
     }
 
     // Gentle verse recall toggle + subtle golden spark celebration
@@ -337,26 +343,31 @@
     if (!canAnimate) return;
     const { animate, stagger, spring, svg } = window.anime;
 
-    initStoryboardCanvas();
+    const canvasCtrl = initStoryboardCanvas();
+    const ambientAnims = [];
 
     const sbRays = document.querySelectorAll(".sb-rays");
     if (sbRays.length) {
-      animate(sbRays, {
-        rotate: 360,
-        duration: 28000,
-        loop: true,
-        ease: "linear",
-      });
+      ambientAnims.push(
+        animate(sbRays, {
+          rotate: 360,
+          duration: 28000,
+          loop: true,
+          ease: "linear",
+        })
+      );
     }
     const sbSun = document.querySelectorAll(".sb-sun");
     if (sbSun.length) {
-      animate(sbSun, {
-        scale: [1, 1.05],
-        alternate: true,
-        loop: true,
-        duration: 2800,
-        ease: "inOutSine",
-      });
+      ambientAnims.push(
+        animate(sbSun, {
+          scale: [1, 1.05],
+          alternate: true,
+          loop: true,
+          duration: 2800,
+          ease: "inOutSine",
+        })
+      );
     }
 
     const banners = document.querySelectorAll(".flash, .celebrate");
@@ -410,12 +421,48 @@
 
     const floatBadges = document.querySelectorAll(".trail-badge-float");
     if (floatBadges.length) {
-      animate(floatBadges, {
-        translateY: [-3, 2],
-        alternate: true,
-        loop: true,
-        duration: 1500,
-        ease: "inOutSine",
+      ambientAnims.push(
+        animate(floatBadges, {
+          translateY: [-3, 2],
+          alternate: true,
+          loop: true,
+          duration: 1500,
+          ease: "inOutSine",
+        })
+      );
+    }
+
+    const motionBtn = document.getElementById("sb-motion-toggle");
+    if (motionBtn && (canvasCtrl || ambientAnims.length)) {
+      const storageKey = "bj-scene-paused";
+      const applyPaused = (paused) => {
+        if (canvasCtrl && canvasCtrl.two) {
+          if (paused) canvasCtrl.two.pause();
+          else canvasCtrl.two.play();
+        }
+        ambientAnims.forEach((anim) => {
+          if (!anim) return;
+          if (paused && typeof anim.pause === "function") anim.pause();
+          else if (!paused && typeof anim.play === "function") anim.play();
+        });
+        motionBtn.textContent = paused ? "Play scene" : "Pause scene";
+        try {
+          window.sessionStorage.setItem(storageKey, paused ? "1" : "0");
+        } catch {
+          // Ignore storage unavailability in restricted contexts.
+        }
+      };
+
+      let initialPaused = false;
+      try {
+        initialPaused = window.sessionStorage.getItem(storageKey) === "1";
+      } catch {
+        initialPaused = false;
+      }
+      motionBtn.hidden = false;
+      applyPaused(initialPaused);
+      motionBtn.addEventListener("click", () => {
+        applyPaused(motionBtn.textContent === "Pause scene");
       });
     }
 

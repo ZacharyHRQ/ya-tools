@@ -84,7 +84,10 @@
   <div class="storyboard-overlay">
     <div class="storyboard-top">
       <span class="chapter-pill">Chapter {{ s.number }} of 4 · {{ s.scene_name }}</span>
-      <span class="meta">Stage {{ s.reached_stage }}/4</span>
+      <div class="sb-top-right">
+        <span class="meta">Stage {{ s.reached_stage }}/4</span>
+        <button type="button" class="sb-motion-toggle" id="sb-motion-toggle" hidden>Pause scene</button>
+      </div>
     </div>
     <h2>{{ s.title }}</h2>
     <p class="storyboard-scripture">{{ s.scripture_hint }}</p>
@@ -345,11 +348,11 @@
 </div>
 
 {% if own %}
-<dialog id="node-sheet" class="node-sheet" aria-labelledby="ns-title">
+<dialog id="node-sheet" class="node-sheet" aria-labelledby="ns-title" closedby="any">
   <div class="sheet-handle" aria-hidden="true"></div>
   <div class="card-h">
     <h2 id="ns-title" style="margin: 0;">Category</h2>
-    <button type="button" class="linkbtn" id="ns-close">Close</button>
+    <button type="button" class="linkbtn" id="ns-close" autofocus>Close</button>
   </div>
   <div class="meta-row" style="margin-top: var(--s2);">
     <span class="chip counts" id="ns-stage">Stage</span>
