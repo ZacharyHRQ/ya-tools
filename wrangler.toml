@@ -48,3 +48,25 @@ migrations_dir = "migrations"
 
 [[env.dev.send_email]]
 name = "EMAIL"
+
+[env.uat]
+name = "brighton-journey-uat"
+
+[env.uat.vars]
+UAT_TOOLS = "on"
+DEV_ACTOR_PICKER = "on"
+CHURCH_UTC_OFFSET_HOURS = "8"
+EMAIL_FROM = "noreply@brighton-journey.example"
+
+[env.uat.observability]
+enabled = true
+head_sampling_rate = 1
+
+[[env.uat.d1_databases]]
+binding = "DB"
+database_name = "brighton-journey-uat"
+database_id = "b6cac0d2-8410-4360-9a45-ec6dbda0d73b"
+migrations_dir = "migrations"
+
+[[env.uat.send_email]]
+name = "EMAIL"

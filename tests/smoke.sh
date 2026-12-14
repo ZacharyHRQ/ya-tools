@@ -44,6 +44,10 @@ ok "unknown person is sent to the person picker"
 expect_contains "$(curl -sS "$BASE/health")" '"status":"ok"' "health check reports ok"
 ok "health check reports database ok"
 
+# UAT tools stay hidden outside the uat environment
+[[ "$(status daniel /uat)" == "404" ]] || fail "dev worker must return 404 for /uat"
+ok "UAT tools are hidden (404) outside the uat environment"
+
 # CUJ 1: member logs an activity that counts at once
 before=$(pnp_count)
 key="smoke-$RANDOM-$RANDOM"

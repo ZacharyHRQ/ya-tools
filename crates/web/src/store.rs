@@ -57,6 +57,19 @@ pub struct Cg {
     pub name: String,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub struct UatFeedback {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub detail: String,
+    pub page_path: Option<String>,
+    pub reporter_id: Option<String>,
+    pub reporter_role: Option<String>,
+    pub status: String,
+    pub created_at: f64,
+}
+
 /// What happened to a conditional append.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Appended {
@@ -820,6 +833,65 @@ impl Store {
             }
         }
         Ok(Appended::Conflict)
+    }
+
+    // ------------------------------------------------------------ UAT feedback
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn insert_uat_feedback(
+        &self,
+        id: &str,
+        kind: &str,
+        title: &str,
+        detail: &str,
+        page_path: Option<&str>,
+        reporter_id: Option<&str>,
+        reporter_role: Option<&str>,
+        now_ms: i64,
+    ) -> Result<()> {
+        let opt = |v: Option<&str>| v.map_or(JsValue::NULL, JsValue::from);
+        self.db
+            .prepare(
+                "INSERT INTO uat_feedback (id, kind, title, detail, page_path, reporter_id, reporter_role, status, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'open', ?8)",
+            )
+            .bind(&[
+                id.into(),
+                kind.into(),
+                title.into(),
+                detail.into(),
+                opt(page_path),
+                opt(reporter_id),
+                opt(reporter_role),
+                JsValue::from(now_ms as f64),
+            ])?
+            .run()
+            .await?;
+        Ok(())
+    }
+
+    pub async fn list_uat_feedback(&self, limit: usize) -> Result<Vec<UatFeedback>> {
+        self.db
+            .prepare(
+                "SELECT id, kind, title, detail, page_path, reporter_id, reporter_role, status, created_at
+                   FROM uat_feedback
+                  ORDER BY created_at DESC
+                  LIMIT ?1",
+            )
+            .bind(&[JsValue::from(limit as f64)])?
+            .all()
+            .await?
+            .results()
+    }
+
+    pub async fn update_uat_feedback_status(&self, id: &str, status: &str) -> Result<bool> {
+        let res = self
+            .db
+            .prepare("UPDATE uat_feedback SET status = ?1 WHERE id = ?2")
+            .bind(&[status.into(), id.into()])?
+            .run()
+            .await?;
+        Ok(res.meta()?.and_then(|m| m.changes).unwrap_or(0) > 0)
     }
 }
 

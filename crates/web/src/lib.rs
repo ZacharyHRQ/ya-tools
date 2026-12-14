@@ -7,6 +7,7 @@
 mod actor;
 mod auth;
 mod store;
+mod uat;
 mod views;
 
 use std::collections::HashMap;
@@ -130,6 +131,10 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
     let store = Store::new(db);
     let now_ms = worker::Date::now().as_millis() as i64;
 
+    if path == "/uat" || path.starts_with("/uat/") {
+        return uat::dispatch(req, env, &store, &segments, &query, flash, now_ms).await;
+    }
+
     match (req.method(), segments.as_slice()) {
         (Method::Get, ["login"]) => return auth::login_page(env, flash),
         (Method::Post, ["login"]) => return auth::request_login(req, env, &store, now_ms).await,
@@ -141,7 +146,7 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
         (Method::Post, ["logout"]) => return auth::logout(&req, &store, now_ms).await,
         (Method::Get, ["dev", "as"]) => {
             return if actor::picker_enabled(env) {
-                dev_picker(&store).await
+                dev_picker(env, &store).await
             } else {
                 not_found()
             };
@@ -322,51 +327,48 @@ struct App {
     today: Date,
     via_session: bool,
     dev_picker_enabled: bool,
+    uat_enabled: bool,
+}
+
+pub fn church_clock(env: &Env) -> Result<(OffsetDateTime, i64, UtcOffset, Date)> {
+    let offset_hours: i8 = env
+        .var("CHURCH_UTC_OFFSET_HOURS")
+        .map(|v| v.to_string())
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(8);
+    let now_ms = worker::Date::now().as_millis() as i64;
+    let now = OffsetDateTime::from_unix_timestamp_nanos(now_ms as i128 * 1_000_000)
+        .map_err(|e| worker::Error::RustError(e.to_string()))?;
+    let offset = UtcOffset::from_hms(offset_hours, 0, 0).unwrap_or(UtcOffset::UTC);
+    let today = now.to_offset(offset).date();
+    Ok((now, now_ms, offset, today))
+}
+
+pub async fn resolve_viewer(req: &Request, env: &Env, store: &Store, now_ms: i64) -> Result<Option<(Person, bool)>> {
+    if let Some(tok) = actor::session_token(req) {
+        let hash = sha256_hex(tok.as_bytes());
+        if let Some(p) = store.session_person(&hash, now_ms).await? {
+            return Ok(Some((p, true)));
+        }
+    }
+    if actor::picker_enabled(env)
+        && let Some(id) = actor::chosen_person(req)
+        && let Some(p) = store.person(&id).await?
+        && p.is_active()
+    {
+        return Ok(Some((p, false)));
+    }
+    Ok(None)
 }
 
 impl App {
     async fn load(req: &Request, env: &Env, store: Store) -> Result<Option<App>> {
         let dev_picker_enabled = actor::picker_enabled(env);
-        let offset_hours: i8 = env
-            .var("CHURCH_UTC_OFFSET_HOURS")
-            .map(|v| v.to_string())
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(8);
-        let now_ms = worker::Date::now().as_millis() as i64;
-        let now = OffsetDateTime::from_unix_timestamp_nanos(now_ms as i128 * 1_000_000)
-            .map_err(|e| worker::Error::RustError(e.to_string()))?;
-        let offset = UtcOffset::from_hms(offset_hours, 0, 0).unwrap_or(UtcOffset::UTC);
-        let today = now.to_offset(offset).date();
-
-        let mut via_session = false;
-        let me = if let Some(tok) = actor::session_token(req) {
-            let hash = sha256_hex(tok.as_bytes());
-            if let Some(p) = store.session_person(&hash, now_ms).await? {
-                via_session = true;
-                Some(p)
-            } else {
-                None
-            }
-        } else {
-            None
-        };
-
-        let me = match me {
-            Some(p) => p,
-            None if dev_picker_enabled => {
-                let Some(id) = actor::chosen_person(req) else {
-                    return Ok(None);
-                };
-                let Some(p) = store.person(&id).await? else {
-                    return Ok(None);
-                };
-                if !p.is_active() {
-                    return Ok(None);
-                }
-                p
-            }
-            None => return Ok(None),
+        let uat_enabled = actor::uat_enabled(env);
+        let (now, now_ms, offset, today) = church_clock(env)?;
+        let Some((me, via_session)) = resolve_viewer(req, env, &store, now_ms).await? else {
+            return Ok(None);
         };
 
         let led = match me.role() {
@@ -399,6 +401,7 @@ impl App {
             today,
             via_session,
             dev_picker_enabled,
+            uat_enabled,
         }))
     }
 
@@ -433,6 +436,7 @@ impl App {
             viewer_name: self.me.name.clone(),
             dev_picker: self.dev_picker_enabled && !self.via_session,
             signed_in_session: self.via_session,
+            uat_enabled: self.uat_enabled,
             flash,
             tabs: tabs
                 .iter()
@@ -2710,6 +2714,7 @@ pub fn message(status: u16, heading: &str, body: &str) -> Result<Response> {
         viewer_name: String::new(),
         dev_picker: false,
         signed_in_session: false,
+        uat_enabled: false,
         flash: None,
         tabs: Vec::new(),
     };
@@ -2725,7 +2730,7 @@ fn not_found() -> Result<Response> {
     message(404, "Not found", "There's nothing here, or it isn't yours to see.")
 }
 
-fn redirect(location: &str, set_cookie: Option<&str>) -> Result<Response> {
+pub fn redirect(location: &str, set_cookie: Option<&str>) -> Result<Response> {
     let headers = Headers::new();
     headers.set("Location", location)?;
     if let Some(cookie) = set_cookie {
@@ -2734,12 +2739,12 @@ fn redirect(location: &str, set_cookie: Option<&str>) -> Result<Response> {
     Ok(Response::empty()?.with_status(303).with_headers(headers))
 }
 
-fn with_flash(path: &str, code: &str) -> String {
+pub fn with_flash(path: &str, code: &str) -> String {
     let sep = if path.contains('?') { '&' } else { '?' };
     format!("{path}{sep}m={code}")
 }
 
-async fn dev_picker(store: &Store) -> Result<Response> {
+async fn dev_picker(env: &Env, store: &Store) -> Result<Response> {
     let people = store.active_people().await?.into_iter().map(|p| {
         let role = match p.role() {
             Role::SuperAdmin => "Zone Leader / Super Admin",
@@ -2754,6 +2759,7 @@ async fn dev_picker(store: &Store) -> Result<Response> {
         viewer_name: String::new(),
         dev_picker: false,
         signed_in_session: false,
+        uat_enabled: actor::uat_enabled(env),
         flash: None,
         tabs: Vec::new(),
     };

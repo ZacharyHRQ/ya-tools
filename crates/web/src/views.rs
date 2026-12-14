@@ -10,6 +10,7 @@ pub struct Chrome {
     pub viewer_name: String,
     pub dev_picker: bool,
     pub signed_in_session: bool,
+    pub uat_enabled: bool,
     pub flash: Option<String>,
     /// Tabs at the bottom; empty on pages outside the app (picker, auth, errors, first-visit guide).
     pub tabs: Vec<Tab>,
@@ -748,6 +749,48 @@ pub struct MessagePage {
     pub body: String,
 }
 
+pub struct UatPersonRow {
+    pub id: String,
+    pub name: String,
+    pub email: String,
+    pub role: String,
+    pub role_label: String,
+    pub cg_name: String,
+    pub is_current: bool,
+}
+
+pub struct UatFeedbackRow {
+    pub id: String,
+    pub kind_label: String,
+    pub title: String,
+    pub detail: String,
+    pub page_path: String,
+    pub reporter: String,
+    pub status: String,
+    pub when: String,
+}
+
+pub struct UatMagicLinkResult {
+    pub name: String,
+    pub email: String,
+    pub verify_url: String,
+    pub email_sent: bool,
+    pub email_note: String,
+}
+
+#[derive(Template)]
+#[template(path = "uat.html")]
+pub struct UatPage {
+    pub chrome: Chrome,
+    pub current_name: String,
+    pub current_role: String,
+    pub people: Vec<UatPersonRow>,
+    pub cg_options: Vec<(String, String)>,
+    pub feedback: Vec<UatFeedbackRow>,
+    pub page_hint: String,
+    pub magic_link_result: Option<UatMagicLinkResult>,
+}
+
 // ---------------------------------------------------------------- helpers
 
 const MONTHS: [&str; 12] = [
@@ -783,6 +826,10 @@ pub fn flash_text(code: &str) -> Option<String> {
             "reactivated" => "Account reactivated.",
             "member-added" => "Member added to your CG.",
             "member-deactivated" => "Member marked inactive. Their history is kept safely.",
+            "uat-account-created" => "UAT test account created.",
+            "uat-switched" => "Switched UAT test account.",
+            "uat-feedback-sent" => "Thank you! Feedback saved in UAT.",
+            "uat-feedback-updated" => "Feedback status updated.",
             _ => return None,
         }
         .to_string(),

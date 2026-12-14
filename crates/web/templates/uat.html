@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <h1>UAT Hub</h1>
+  {% if !current_name.is_empty() %}<a class="btn small ghost" href="/">Open app</a>{% endif %}
+</div>
+<p class="sub">{% if !current_name.is_empty() %}Testing as <b>{{ current_name }}</b> ({{ current_role }}).{% else %}Choose or generate a test account below to begin testing.{% endif %}</p>
+
+{% if let Some(ml) = magic_link_result %}
+<section class="dev-box" aria-label="Test magic link">
+  <div class="card-h" style="margin-bottom: var(--s2);"><b>Magic link ready for {{ ml.name }}</b>{% if ml.email_sent %}<span class="chip counts">Dispatched</span>{% else %}<span class="chip wait">Direct link</span>{% endif %}</div>
+  <p class="meta">{{ ml.email }} · {{ ml.email_note }}</p>
+  <p style="margin-bottom: 0;"><a class="btn small" href="{{ ml.verify_url }}">Open magic-link sign-in</a></p>
+</section>
+{% endif %}
+
+<section class="card" aria-label="UAT test accounts">
+  <div class="card-h"><h2>Test accounts</h2><span class="meta">{{ people.len() }} active</span></div>
+  {% for p in people %}
+  <div class="admin-row">
+    <div class="admin-top">
+      <span class="what"><b>{{ p.name }}</b>{% if p.is_current %} <span class="chip counts">Active</span>{% endif %}</span>
+      <span class="role-badge {{ p.role }}">{{ p.role_label }}</span>
+    </div>
+    <div class="admin-sub">{% if p.email.is_empty() %}No email{% else %}{{ p.email }}{% endif %} · {{ p.cg_name }}</div>
+    <div class="btns">
+      <form method="post" action="/uat/switch/{{ p.id }}" class="inline">
+        <button class="btn small{% if p.is_current %} ghost{% endif %}">{% if p.is_current %}Open app{% else %}Sign in{% endif %}</button>
+      </form>
+      {% if !p.email.is_empty() %}
+      <form method="post" action="/uat/magic-link" class="inline">
+        <input type="hidden" name="person_id" value="{{ p.id }}">
+        <button class="btn small ghost">Send magic link</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</section>
+
+<section class="card" id="generate" aria-label="Generate test account">
+  <div class="card-h"><h2>Generate test account</h2><span class="meta">Instant persona</span></div>
+  <form method="post" action="/uat/accounts/generate">
+    <label for="gen-role">Role</label>
+    <select id="gen-role" name="role">
+      <option value="member">Member</option>
+      <option value="cgl">Cell Group Leader (CGL)</option>
+      <option value="super_admin">Zone Leader (Super Admin)</option>
+    </select>
+    <label for="gen-cg">Cell group</label>
+    <select id="gen-cg" name="cg_id">
+      {% for (id, name) in cg_options %}<option value="{{ id }}">{{ name }}</option>{% endfor %}
+      <option value="">Unassigned</option>
+    </select>
+    <label for="gen-name">Name (optional — auto-generated if blank)</label>
+    <input id="gen-name" name="name" maxlength="100" placeholder="e.g. Tester Rachel">
+    <label for="gen-email">Email (optional — auto-generated if blank)</label>
+    <input id="gen-email" name="email" type="email" maxlength="254" placeholder="Leave blank to auto-generate">
+    <label class="check" style="margin-top: var(--s3);">
+      <input type="checkbox" name="seed_starter" value="1" checked>
+      <span class="box" aria-hidden="true">{{ crate::views::icons::DONE|safe }}</span>
+      <span><span><b>Seed starter entries</b><span class="detail">Adds Word, Prayer &amp; Good Works entries so charts render right away</span></span></span>
+    </label>
+    <label class="check">
+      <input type="checkbox" name="sign_in" value="1" checked>
+      <span class="box" aria-hidden="true">{{ crate::views::icons::DONE|safe }}</span>
+      <span><span><b>Sign in right after creating</b></span></span>
+    </label>
+    <button class="btn wide form-submit">Generate test account</button>
+  </form>
+</section>
+
+<section class="card" id="magic-link" aria-label="Send test magic link">
+  <div class="card-h"><h2>Send test magic link</h2><span class="meta">Passwordless test</span></div>
+  <form method="post" action="/uat/magic-link">
+    <label for="ml-email">Account email</label>
+    <input id="ml-email" name="email" type="email" required list="uat-emails" placeholder="daniel.uat@brighton.example">
+    <datalist id="uat-emails">
+      {% for p in people %}{% if !p.email.is_empty() %}<option value="{{ p.email }}">{{ p.name }}</option>{% endif %}{% endfor %}
+    </datalist>
+    <button class="btn wide ghost form-submit"><span class="ic" aria-hidden="true">{{ crate::views::icons::MAIL|safe }}</span>Send test magic link</button>
+  </form>
+</section>
+
+<section class="card" id="feedback" aria-label="Feature requests and feedback">
+  <div class="card-h"><h2>Send feature or feedback</h2><span class="meta">{{ feedback.len() }} logged</span></div>
+  <form method="post" action="/uat/feedback">
+    <label for="fb-kind">Category</label>
+    <select id="fb-kind" name="kind">
+      <option value="feature">Feature request</option>
+      <option value="ux">UI / UX suggestion</option>
+      <option value="bug">Bug report</option>
+      <option value="other">Other note</option>
+    </select>
+    <label for="fb-title">Short title</label>
+    <input id="fb-title" name="title" required maxlength="120" placeholder="e.g. Reminder button on Check-in page">
+    <label for="fb-page">Screen / URL path (optional)</label>
+    <input id="fb-page" name="page_path" maxlength="200" value="{{ page_hint }}" placeholder="/checkin">
+    <label for="fb-detail">Details</label>
+    <textarea id="fb-detail" name="detail" rows="3" required maxlength="1500" placeholder="What would help or what happened during testing?"></textarea>
+    <button class="btn wide form-submit">Send feature / feedback</button>
+  </form>
+
+  {% if !feedback.is_empty() %}
+  <hr class="divider">
+  <h3>Recent UAT notes</h3>
+  {% for f in feedback %}
+  <div class="admin-row">
+    <div class="admin-top">
+      <span class="what"><b>{{ f.title }}</b></span>
+      <span class="tag">{{ f.kind_label }} · {{ f.status }}</span>
+    </div>
+    <p class="detail" style="margin: var(--s1) 0;">{{ f.detail }}</p>
+    <div class="admin-sub">By {{ f.reporter }} · {{ f.when }}{% if !f.page_path.is_empty() %} · {{ f.page_path }}{% endif %}</div>
+    <div class="btns">
+      {% if f.status != "noted" %}
+      <form method="post" action="/uat/feedback/{{ f.id }}/status" class="inline">
+        <input type="hidden" name="status" value="noted">
+        <button class="btn small ghost">Mark noted</button>
+      </form>
+      {% endif %}
+      {% if f.status != "done" %}
+      <form method="post" action="/uat/feedback/{{ f.id }}/status" class="inline">
+        <input type="hidden" name="status" value="done">
+        <button class="btn small ghost">Mark done</button>
+      </form>
+      {% endif %}
+      {% if f.status != "open" %}
+      <form method="post" action="/uat/feedback/{{ f.id }}/status" class="inline">
+        <input type="hidden" name="status" value="open">
+        <button class="linkbtn">Reopen</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+  {% endif %}
+</section>
+{% endblock %}

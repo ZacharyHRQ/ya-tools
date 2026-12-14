@@ -95,12 +95,13 @@ pub async fn send_magic_link_email(
     Ok(true)
 }
 
-fn auth_chrome(title: &str, flash: Option<String>) -> Chrome {
+fn auth_chrome(env: &Env, title: &str, flash: Option<String>) -> Chrome {
     Chrome {
         title: title.to_string(),
         viewer_name: String::new(),
         dev_picker: false,
         signed_in_session: false,
+        uat_enabled: actor::uat_enabled(env),
         flash,
         tabs: Vec::new(),
     }
@@ -109,7 +110,7 @@ fn auth_chrome(title: &str, flash: Option<String>) -> Chrome {
 pub fn login_page(env: &Env, flash: Option<String>) -> Result<Response> {
     let dev = actor::picker_enabled(env);
     html(LoginPage {
-        chrome: auth_chrome("Sign in", flash),
+        chrome: auth_chrome(env, "Sign in", flash),
         dev_picker: dev,
     })
 }
@@ -176,13 +177,13 @@ pub async fn request_login(mut req: Request, env: &Env, store: &Store, now_ms: i
     }
 
     html(LoginSentPage {
-        chrome: auth_chrome("Check your email", None),
+        chrome: auth_chrome(env, "Check your email", None),
         email,
         dev_verify_url,
     })
 }
 
-pub async fn verify_page(_env: &Env, store: &Store, token: &str, now_ms: i64) -> Result<Response> {
+pub async fn verify_page(env: &Env, store: &Store, token: &str, now_ms: i64) -> Result<Response> {
     let clean = token.trim();
     let valid_shape = !clean.is_empty() && clean.len() <= 128 && clean.chars().all(|c| c.is_ascii_hexdigit());
     let person = if valid_shape {
@@ -193,20 +194,20 @@ pub async fn verify_page(_env: &Env, store: &Store, token: &str, now_ms: i64) ->
     };
 
     html(LoginVerifyPage {
-        chrome: auth_chrome("Confirm sign-in", None),
+        chrome: auth_chrome(env, "Confirm sign-in", None),
         valid: person.is_some(),
         first_name: person.map(|p| p.first_name().to_string()).unwrap_or_default(),
         token: clean.to_string(),
     })
 }
 
-pub async fn consume_verify(mut req: Request, _env: &Env, store: &Store, now_ms: i64) -> Result<Response> {
+pub async fn consume_verify(mut req: Request, env: &Env, store: &Store, now_ms: i64) -> Result<Response> {
     let form = req.form_data().await?;
     let token = form.get_field("token").unwrap_or_default();
     let clean = token.trim();
     if clean.is_empty() || clean.len() > 128 || !clean.chars().all(|c| c.is_ascii_hexdigit()) {
         return html(LoginVerifyPage {
-            chrome: auth_chrome("Link expired", None),
+            chrome: auth_chrome(env, "Link expired", None),
             valid: false,
             first_name: String::new(),
             token: String::new(),
@@ -216,7 +217,7 @@ pub async fn consume_verify(mut req: Request, _env: &Env, store: &Store, now_ms:
     let token_hash = sha256_hex(clean.as_bytes());
     let Some(person) = store.consume_magic_link(&token_hash, now_ms).await? else {
         return html(LoginVerifyPage {
-            chrome: auth_chrome("Link expired", None),
+            chrome: auth_chrome(env, "Link expired", None),
             valid: false,
             first_name: String::new(),
             token: String::new(),
