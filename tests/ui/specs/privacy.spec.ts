@@ -5,7 +5,7 @@ import { signIn } from "./helpers";
 test.describe("a member", () => {
   test.beforeEach(async ({ context, baseURL }) => signIn(context, baseURL!, "daniel"));
 
-  for (const path of ["/members", "/members/priya", "/areas/word?for=priya"]) {
+  for (const path of ["/members", "/members/priya", "/areas/word?for=priya", "/admin", "/zone/cgs/hope"]) {
     test(`cannot open ${path}`, async ({ page }) => {
       const res = await page.goto(path);
       expect(res?.status()).toBe(404);
@@ -19,11 +19,22 @@ test.describe("a member", () => {
   });
 });
 
-test("a CGL can open a member of their CG", async ({ page, context, baseURL }) => {
+test("a CGL can open a member of their CG but not another CG or Admin", async ({ page, context, baseURL }) => {
   await signIn(context, baseURL!, "grace");
   const res = await page.goto("/members/daniel");
   expect(res?.status()).toBe(200);
   await expect(page.locator("h1")).toContainText("Daniel");
+
+  for (const denied of ["/members/hannah", "/admin", "/zone/cgs/joy"]) {
+    const r = await page.goto(denied);
+    expect(r?.status()).toBe(404);
+  }
+});
+
+test("Huiting cannot see a member's Giving", async ({ page, context, baseURL }) => {
+  await signIn(context, baseURL!, "huiting");
+  const res = await page.goto("/areas/giving?for=daniel");
+  expect(res?.status()).toBe(404);
 });
 
 test("someone unknown is sent to the person picker", async ({ page }) => {

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><h1>Hi {{ first_name }}</h1><a class="btn small ghost" href="/guide"><span class="ic" aria-hidden="true">{{ crate::views::icons::GUIDE|safe }}</span>Guide</a></div>
+<p class="sub">YA Zone overview · one cell group at a time.</p>
+
+<section class="engage-card" aria-label="Zone engagement">
+  <div class="engage-head"><h2>Past 30 days across the zone</h2><span class="engage-pct">{{ engagement.rate_30d_pct }}%</span></div>
+  <div class="engage-bar" role="img" aria-label="{{ engagement.active_30d }} of {{ engagement.total_members }} members active in the past 30 days"><div class="engage-fill" style="width: {{ engagement.rate_30d_pct }}%;"></div></div>
+  <div class="meta">{{ engagement.active_30d }} of {{ engagement.total_members }} members active · {{ engagement.active_7d }} in the last 7 days · {{ engagement.entries_30d }} entries logged</div>
+</section>
+
+<h2>CGL milestones to confirm</h2>
+{% if groups.is_empty() %}
+<div class="card"><div class="meta">All CGL items are caught up. When a CGL logs a gospel or memory verse for themselves, it shows up here.</div></div>
+{% else %}
+<div class="stagger">
+{% for g in groups %}
+<div class="card">
+  <div class="card-h"><h3>{{ g.name }}</h3>
+  {% if g.confirm_all > 1 %}<form class="inline" method="post" action="/members/{{ g.member_id }}/confirm-all"><button class="linkbtn">Confirm all {{ g.confirm_all }}</button></form>{% endif %}
+  </div>
+  {% for r in g.rows %}
+  <div class="row"><div class="row-main">
+    <div class="what">{{ r.what }}</div>
+    <div class="meta">{{ r.when }}{% if let Some(w) = r.waited %} · <span class="chip wait">{{ w }}</span>{% endif %}</div>
+    {% if let Some(n) = r.chat_note %}<div class="note">You: “{{ n }}”</div>{% endif %}
+    <div class="btns">
+      <form class="inline" method="post" action="/items/{{ r.id }}/confirm"><input type="hidden" name="back" value="/"><button class="btn small">Confirm</button></form>
+      <details><summary>Let’s chat</summary>
+        <form method="post" action="/items/{{ r.id }}/chat"><input type="hidden" name="back" value="/">
+          <textarea name="note" maxlength="200" aria-label="Note for {{ g.name }}">Let’s chat about this one soon.</textarea>
+          <button class="btn small ghost">Save note</button></form>
+      </details>
+    </div>
+  </div></div>
+  {% endfor %}
+</div>
+{% endfor %}
+</div>
+{% endif %}
+
+<div class="card-h"><h2>Cell groups</h2><a href="/admin">Manage accounts</a></div>
+<p class="sub">Listed alphabetically. Tap a CG to view members and shepherding insights.</p>
+{% if cgs.is_empty() %}
+<div class="empty"><span class="ic" aria-hidden="true">{{ crate::views::icons::MEMBERS|safe }}</span><h2>No cell groups yet</h2><p>Create your first cell group from Admin.</p><a class="btn ghost" href="/admin">Open Admin</a></div>
+{% else %}
+<div class="stagger">
+{% for cg in cgs %}
+<a class="card" href="/zone/cgs/{{ cg.id }}">
+  <div class="card-h"><span class="name">{{ cg.name }}</span><span class="muted" aria-hidden="true">›</span></div>
+  <div class="meta">CGL: {{ cg.cgl_names }} · {{ cg.member_count }} member{% if cg.member_count != 1 %}s{% endif %}</div>
+  <div class="meta">Past 30 days: {{ cg.active_30d }} of {{ cg.member_count }} active ({{ cg.rate_30d_pct }}%)</div>
+</a>
+{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

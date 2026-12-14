@@ -1,7 +1,7 @@
 # 001 – Auth & roles
 
-**Status:** draft
-**Originator:** TBD · **Product owner:** TBD · **Date:** 2026-10-26
+**Status:** building (accepted 2026-12-13: email magic links via Cloudflare Email Routing)
+**Originator:** TBD · **Product owner:** Accepted (2026-12-13) · **Date:** 2026-10-26
 
 ## Problem
 
@@ -12,7 +12,7 @@ role-based access from day one.
 
 ## Desired outcome
 
-- Members and CGLs log in with a username and password.
+- Members, CGLs, and Super Admin (Huiting) sign in with a passwordless email magic link sent via Cloudflare Email Routing (`send_email` binding).
 - Members can view and edit only their own profile and progress.
 - CGLs can view all members assigned to their CG, see aggregated stats, and
   edit or log progress on a member's behalf (recorded as such).
@@ -53,5 +53,5 @@ Hosting choice (TBD).
 
 ## Acceptance (to be accepted, this intent needs…)
 
-- [ ] Email sign-in mechanism (magic link vs OTP code + email sender binding) & questions 5–7 decided for the next pass
-- [x] Stack chosen (`workers-rs` + D1) and Admin-only account model settled
+- [x] Email sign-in mechanism (magic link via Cloudflare Email Routing `send_email` binding) decided & building
+- [x] Stack chosen (`workers-rs` + D1) and Admin-only + CGL own-CG member management model settled

@@ -1,7 +1,7 @@
 # Brighton Journey – Domain Definition
 
 **Owner:** Ministry lead / pastor (TBD) · **Status:** draft – populated from source material, awaiting owner sign-off
-**Last reviewed:** 2026-11-30
+**Last reviewed:** 2026-12-13
 **Sources:** `docs/source/2026-10-27-onedrive/`, `docs/source/2026-11-17-stage-and-areas/` and
 `docs/source/2026-11-30-milestone-library/` (see `docs/source/README.md`);
 team answers `work/feedback/2026-11-17-team-answers.md`.
@@ -129,7 +129,8 @@ Other notes from the sources:
   - `withdrawn`: the member withdrew their own pending item.
   - `voided(by, reason)`: cancels an earlier item, including a mistaken confirm. A correction is a void plus a new entry.
 - There is **no rejected state**. The app never tells a member their activity was rejected.
-- Items logged by a CGL, for a member or for themselves, count immediately.
+- Items logged by a **Super Admin / Zone Leader** (`source = 'admin'`), or by a CGL on behalf of a member (`source = 'cgl'`), count immediately.
+- A **CGL's own verifiable milestones** (logged for themselves with `source = 'member'`) wait for the Zone Leader / Super Admin (Huiting) to confirm.
 - Pending, withdrawn and voided items count toward nothing: not points, stages or %.
 - Only Growing in Word (gospels read, memory verses) needs confirming (team,
   2026-11-17; closes Q7).
@@ -154,9 +155,11 @@ criteria from §2.
 | Category % (radar) | `stage ÷ defined_stages`. Member-only Giving is excluded when viewed by a CGL. Membership is staged since 2026-11-30, so it no longer uses the yes/no `100%` / `0%` rule. |
 | Overall stage | *(Proposed 2026-11-18, updated 2026-11-27)* One overall stage per member: the **lowest stage reached across shared staged categories** ("growth is holistic"; member-only Giving and Membership are excluded; Membership stays excluded now that it is staged, so unbaptised members aren't held at Stage 1 everywhere, product owner 2026-11-30). Shown with the per-category breakdown. |
 | Stage decrease | **Per-year areas only** *(2026-11-30)*: Giving, Prayer and Equipping restart on 1 January (§6). For Overall stage, Prayer and Equipping use the higher of this year's and last year's stage. All other areas never decrease. |
-| Strengths | Up to 2 staged categories with the highest stage % (tie-break: catalogue order; hidden when all staged categories are level). |
-| Areas to grow | Up to 2 staged categories with the lowest stage % (tie-break: catalogue order; never overlaps Strengths; hidden when level). |
-| Group average | *(Proposed 2026-11-18)* CGL only, per area: a box plot of the CG's stages with the CG average marked. Average of stages or of category %: TBD. Include inactive/archived? TBD |
+| Strengths | Up to 2 staged categories with the highest stage % (tie-break: catalogue order; hidden until ≥ 3 shared staged categories have started or when all staged categories are level). |
+| Areas to grow | Up to 2 staged categories with the lowest stage % (tie-break: catalogue order, never picking member-only Giving on a tie-break; never overlaps Strengths; hidden until ≥ 3 shared staged categories have started or when level). |
+| Personal rhythm & badges | *(Added 2026-12-13)* 100% derived from the append-only log, member-only: weekly engagement rhythm (active weeks bucketed Monday–Sunday with Monday grace so a new week never zeroes out a faithful week), 4-week rhythm dots, stage-up celebrations (categories moved up in the past 7 days), and personal milestone badges. |
+| Leader engagement rate | *(Added 2026-12-13)* CGL & Zone Leader only: share of active members with ≥ 1 `submitted` entry in the trailing 30 days, plus which members have had no submission in 30 days to guide pastoral check-ins. |
+| Group average | *(Proposed 2026-11-18)* CGL & Zone Leader, per area: a box plot of the CG's stages with the CG average marked. Average of stages or of category %: TBD. Include inactive/archived? Active members only. |
 | Shared CG focus | *(Proposed 2026-11-18)* Shown to all CG members in words, no numbers: the areas the CG is "growing together in" (highest group stages) and has "room to grow together in" (lowest). Selection rule, tie-break and minimum group size: TBD. |
 
 ## 6. Per-year areas *(reinstated 2026-11-30)*
@@ -238,3 +241,4 @@ Add real examples agreed by a CGL. These become the first unit tests.
 | 2026-11-30 | **From `Milestone Library.docx` (team's latest; product owner chose to follow it):** stage names and lines (Starting Out, Growing in Devotion, Stage 4 line); Membership staged (S1 no requirement, S2–4 baptised), still out of overall stage; Giving S2 = 5–9%+ ("3 times" dropped), S3 = 5–9%+ (source "5–7%" treated as typo); Good Works S3 = 3 events or BC project; Evangelism S3 = invite 3 **and** 1 joined; Library list of 5 books; Library memory verses + Graduation (Psalm 23:6); Psalm 119:105 wording; Giving, Prayer and Equipping counted per year again (§6, Q13–Q15). Intent 015, 016. | Developer as product owner (pending ministry sign-off) |
 | 2026-11-30 | Closed Q13 (calendar year), Q14 (average of band values 2.5 / 7 / 10), Q15 (past years visible); Overall stage uses the higher of this and last year's stage for Prayer and Equipping. Intent 016. | Developer as product owner (pending ministry sign-off) |
 | 2026-12-04 | **From the team:** Giving Stage 2 = 5–7%, Stage 3 = 7–9% (replaces the 2026-11-30 "typo" reading). Bands now `<5%`, `5–7%`, `7–9%`, `≥10%` scored 2.5 / 6 / 8 / 10; Stage 2 average ≥ 5, Stage 3 ≥ 7, Stage 4 ≥ 10. Q16 opened. | Developer as product owner (pending ministry sign-off) |
+| 2026-12-13 | **Accepted (intents 001, 017, 018):** Magic-link email auth via Cloudflare Email Routing; Super Admin / Zone Leader (Huiting) oversees all YA CGs (one CG at a time), verifies CGLs' own milestones, and manages accounts/CGs (Giving & private reflections remain private); `SNAPSHOT_MIN_STARTED = 3` threshold for insights & radar (never picking Giving on tie-break); derived personal weekly rhythm, milestone badges, stage-up celebration, and 30-day CG/zone engagement rate. | Product owner (2026-12-13) |

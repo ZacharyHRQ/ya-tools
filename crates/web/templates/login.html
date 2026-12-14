@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="auth-card">
+  <span class="auth-icon" aria-hidden="true">{{ crate::views::icons::MAIL|safe }}</span>
+  <h1>Sign in to Brighton Journey</h1>
+  <p class="sub">Enter your church email and we’ll send you a one-time sign-in link. No password needed.</p>
+  <form method="post" action="/login">
+    <label for="email">Email address</label>
+    <input id="email" name="email" type="email" required autocomplete="email" inputmode="email" placeholder="you@example.com">
+    <button class="btn wide form-submit">Send sign-in link</button>
+  </form>
+  <p class="meta" style="margin-top: var(--s3);">Accounts are set up by your CGL or zone leader.</p>
+  {% if dev_picker %}
+  <p class="meta" style="margin-top: var(--s2);"><a href="/dev/as">Use dev person picker instead</a></p>
+  {% endif %}
+</div>
+{% endblock %}

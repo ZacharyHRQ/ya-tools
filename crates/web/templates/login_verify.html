@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="auth-card">
+  {% if valid %}
+  <span class="auth-icon" aria-hidden="true">{{ crate::views::icons::DONE|safe }}</span>
+  <h1>Welcome back, {{ first_name }}</h1>
+  <p class="sub">Tap the button below to finish signing in on this device.</p>
+  <form method="post" action="/auth/verify">
+    <input type="hidden" name="token" value="{{ token }}">
+    <button class="btn wide form-submit">Complete sign-in</button>
+  </form>
+  {% else %}
+  <span class="auth-icon" aria-hidden="true">{{ crate::views::icons::MAIL|safe }}</span>
+  <h1>That sign-in link is no longer valid</h1>
+  <p class="sub">Magic links expire after 15 minutes and can only be used once.</p>
+  <p><a class="btn wide" href="/login">Request a new sign-in link</a></p>
+  {% endif %}
+</div>
+{% endblock %}

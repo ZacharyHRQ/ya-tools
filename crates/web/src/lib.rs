@@ -1,10 +1,11 @@
-//! The Worker: routes, request context and handlers (design 004, item 12).
+//! The Worker: routes, request context and handlers (design 004, intents 001/017/018).
 //!
 //! Every handler follows the same steps: resolve who is asking, work out their
-//! scope from current CG memberships, load events, check `can()` (404 if
-//! refused), then render or append and redirect.
+//! scope from current CG memberships (or zone scope for Super Admin), load events,
+//! check `can()` / RBAC (404 if refused), then render or append and redirect.
 
 mod actor;
+mod auth;
 mod store;
 mod views;
 
@@ -14,12 +15,15 @@ use std::sync::OnceLock;
 use askama::Template;
 use journey_core::{
     Action, ActivityType, Actor, AreaView, Basis, Catalogue, CgFocus, Event, EventKind, FOCUS_MIN_MEMBERS, Field, Goal,
-    GoalEvent, GoalEventKind, GoalState, GroupArea, GroupMember, Horizon, Item, ItemState, Role, SEED_CATALOGUE, Scope,
-    Source, TrendMonth, Window, YearMonth, active_years, area_view, can, cg_focus, cg_trend, confirm_all_candidates,
-    group_area, last_updated, member_insights, moved_up, overall_stage, replay, replay_goals,
+    GoalEvent, GoalEventKind, GoalState, GroupArea, GroupMember, Horizon, Item, ItemState, Role, SEED_CATALOGUE,
+    SNAPSHOT_MIN_STARTED, Scope, Source, TrendMonth, Window, YearMonth, active_years, area_view, can,
+    can_confirm_subject, can_manage_cg_members, can_manage_zone, cg_focus, cg_trend, confirm_all_candidates,
+    daily_verse, group_area, group_engagement, last_updated, member_insights, milestone_badges, moved_up,
+    normalise_email, overall_stage, personal_rhythm, recent_stage_ups, replay, replay_goals, sha256_hex,
+    started_shared_areas, where_growing,
 };
 use time::{Date, OffsetDateTime, UtcOffset};
-use worker::{Env, Headers, Method, Request, Response, Result, console_error, console_log, event};
+use worker::{Env, FormData, Headers, Method, Request, Response, Result, console_error, console_log, event};
 
 use crate::store::{Appended, Person, Store};
 use crate::views::*;
@@ -31,7 +35,7 @@ fn catalogue() -> &'static Catalogue {
     CATALOGUE.get_or_init(|| Catalogue::parse(SEED_CATALOGUE).expect("seed catalogue is validated by tests"))
 }
 
-fn json_escape(s: &str) -> String {
+pub fn json_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for ch in s.chars() {
         match ch {
@@ -69,7 +73,6 @@ async fn fetch(req: Request, env: Env, _ctx: worker::Context) -> Result<Response
             )
         }
     };
-    // Lets the browser's network panel (and tests) see how long the Worker itself took.
     let took = worker::Date::now().as_millis().saturating_sub(started);
     if !quiet && !failed {
         console_log!(
@@ -103,46 +106,73 @@ async fn health(env: &Env) -> Result<Response> {
 }
 
 async fn route(mut req: Request, env: &Env) -> Result<Response> {
-    // Installable-app files are public and identical for everyone.
     if let Some(response) = app_assets(&req)? {
         return Ok(response);
     }
     if req.method() == Method::Get && req.path() == "/health" {
         return health(env).await;
     }
-    if !actor::picker_enabled(env) {
+    let Ok(db) = env.d1("DB") else {
         return message(
             503,
             "Sign-in is not ready yet",
             "This app is being set up. Please check back soon.",
         );
-    }
+    };
     let url = req.url()?;
     let path = url.path().to_string();
     let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
     let query: HashMap<String, String> = url.query_pairs().into_owned().collect();
     let flash = query.get("m").and_then(|m| flash_text(m));
-    let store = Store::new(env.d1("DB")?);
+    let store = Store::new(db);
+    let now_ms = worker::Date::now().as_millis() as i64;
 
     match (req.method(), segments.as_slice()) {
-        (Method::Get, ["dev", "as"]) => return dev_picker(&store).await,
+        (Method::Get, ["login"]) => return auth::login_page(env, flash),
+        (Method::Post, ["login"]) => return auth::request_login(req, env, &store, now_ms).await,
+        (Method::Get, ["auth", "verify"]) => {
+            let token = query.get("token").map(String::as_str).unwrap_or("");
+            return auth::verify_page(env, &store, token, now_ms).await;
+        }
+        (Method::Post, ["auth", "verify"]) => return auth::consume_verify(req, env, &store, now_ms).await,
+        (Method::Post, ["logout"]) => return auth::logout(&req, &store, now_ms).await,
+        (Method::Get, ["dev", "as"]) => {
+            return if actor::picker_enabled(env) {
+                dev_picker(&store).await
+            } else {
+                not_found()
+            };
+        }
         (Method::Get, ["dev", "as", id]) => {
+            if !actor::picker_enabled(env) {
+                return not_found();
+            }
             return match store.person(id).await? {
-                Some(p) => redirect("/", Some(&actor::set_cookie(&p.id))),
-                None => not_found(),
+                Some(p) if p.is_active() => redirect("/", Some(&actor::set_cookie(&p.id))),
+                _ => not_found(),
             };
         }
         _ => {}
     }
 
     let Some(app) = App::load(&req, env, store).await? else {
-        return redirect("/dev/as", None);
+        let dest = if actor::picker_enabled(env) {
+            "/dev/as"
+        } else {
+            "/login"
+        };
+        return redirect(dest, None);
     };
     match (req.method(), segments.as_slice()) {
-        (Method::Get, []) if !actor::seen_guide(&req) => redirect("/guide?first=1", None),
+        (Method::Get, []) if !actor::seen_guide(&req) && app.me.seen_guide_at.is_none() => {
+            redirect("/guide?first=1", None)
+        }
         (Method::Get, []) => app.home(flash).await,
         (Method::Get, ["guide"]) => app.guide(query.contains_key("first")),
-        (Method::Get, ["guide", "start"]) => redirect("/", Some(actor::SEEN_GUIDE_COOKIE)),
+        (Method::Get, ["guide", "start"]) => {
+            app.store.mark_seen_guide(&app.me.id, app.now_ms).await?;
+            redirect("/", Some(actor::SEEN_GUIDE_COOKIE))
+        }
         (Method::Get, ["journey"]) => app.journey(&app.me.id.clone(), flash).await,
         (Method::Get, ["mylog"]) => app.my_log(flash).await,
         (Method::Get, ["quiz"]) => app.quiz().await,
@@ -150,12 +180,17 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
         (Method::Get, ["library", "stages", n]) => app.library_stage(n),
         (Method::Get, ["library", "verses"]) => app.library_verses(),
         (Method::Get, ["library", "books"]) => app.library_books(),
-        (Method::Get, ["checkin"]) => app.checkin_form(flash),
+        (Method::Get, ["checkin"]) => app.checkin_form(flash).await,
         (Method::Post, ["checkin"]) => {
             let form = req.form_data().await?;
             app.checkin(&form).await
         }
-        (Method::Get, ["members"]) => app.members().await,
+        (Method::Get, ["members"]) => app.members(flash).await,
+        (Method::Post, ["members", "add"]) => {
+            let form = req.form_data().await?;
+            app.cgl_add_member(&form).await
+        }
+        (Method::Post, ["members", id, "deactivate"]) => app.cgl_deactivate_member(id).await,
         (Method::Get, ["cg"]) => app.cg().await,
         (Method::Get, ["goals"]) => app.goals_page().await,
         (Method::Post, ["goals"]) => {
@@ -166,6 +201,28 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
         (Method::Post, ["goals", id, action]) => app.close_goal(id, action).await,
         (Method::Get, ["members", id]) => app.journey(id, flash).await,
         (Method::Post, ["members", id, "confirm-all"]) => app.confirm_all(id).await,
+        (Method::Get, ["zone", "cgs", cg_id]) => app.zone_cg(cg_id).await,
+        (Method::Get, ["admin"]) => app.admin_page(flash).await,
+        (Method::Post, ["admin", "cgs"]) => {
+            let form = req.form_data().await?;
+            app.admin_create_cg(&form).await
+        }
+        (Method::Post, ["admin", "people"]) => {
+            let form = req.form_data().await?;
+            app.admin_create_person(&form).await
+        }
+        (Method::Post, ["admin", "people", id, "update"]) => {
+            let form = req.form_data().await?;
+            app.admin_update_person(id, &form).await
+        }
+        (Method::Post, ["admin", "people", id, "cg"]) => {
+            let form = req.form_data().await?;
+            app.admin_assign_cg(id, &form).await
+        }
+        (Method::Post, ["admin", "people", id, "status"]) => {
+            let form = req.form_data().await?;
+            app.admin_set_status(id, &form).await
+        }
         (Method::Get, ["areas", area]) => app.area(area, query.get("for").map(String::as_str), flash).await,
         (Method::Get, ["log"]) => {
             let for_id = query.get("for").cloned().unwrap_or_else(|| app.me.id.clone());
@@ -178,7 +235,6 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
         (Method::Post, ["log"]) => {
             let form = req.form_data().await?;
             let field = |k: &str| form.get_field(k).unwrap_or_default();
-            // Quick-log buttons send neither: they mean "me" and "today".
             let for_id = Some(field("for"))
                 .filter(|f| !f.is_empty())
                 .unwrap_or_else(|| app.me.id.clone());
@@ -210,7 +266,8 @@ struct Reflection<'a> {
     text: &'a str,
     share: bool,
 }
-/// "Overall: Stage 2 · Growing in Devotion and Service" (design 007).
+
+/// "Overall: Stage 2 · Growing in Devotion" (design 007).
 fn overall_label(stage: Option<u8>) -> String {
     match stage {
         None => String::new(),
@@ -218,8 +275,18 @@ fn overall_label(stage: Option<u8>) -> String {
         Some(s) => format!("Overall: Stage {s} · {}", stage_name(s as usize)),
     }
 }
+
 /// The earliest date a lifetime milestone (not per cycle) may be logged with.
 const EARLIEST_LIFETIME_DATE: Date = time::macros::date!(1950 - 01 - 01);
+
+struct CgAnalytics {
+    engagement: EngagementView,
+    members: Vec<MemberRow>,
+    focus: Option<Vec<String>>,
+    trend: Option<TrendView>,
+    areas: Vec<GroupCard>,
+}
+
 /// Everything known about the person asking, for one request.
 struct App {
     store: Store,
@@ -227,35 +294,72 @@ struct App {
     me: Person,
     actor: Actor,
     scope: Scope,
-    /// Members this CGL leads today, sorted by name (empty for members).
+    /// Active people in scope (`all active` except self for SuperAdmin, led members for CGL, empty for Member).
     led: Vec<Person>,
     now: OffsetDateTime,
+    now_ms: i64,
     /// The church's UTC offset; "today" and displayed dates use it.
     offset: UtcOffset,
     today: Date,
+    via_session: bool,
+    dev_picker_enabled: bool,
 }
 
 impl App {
     async fn load(req: &Request, env: &Env, store: Store) -> Result<Option<App>> {
-        let Some(id) = actor::chosen_person(req) else {
-            return Ok(None);
-        };
+        let dev_picker_enabled = actor::picker_enabled(env);
         let offset_hours: i8 = env
             .var("CHURCH_UTC_OFFSET_HOURS")
             .map(|v| v.to_string())
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(8);
-        let now = OffsetDateTime::from_unix_timestamp_nanos(worker::Date::now().as_millis() as i128 * 1_000_000)
+        let now_ms = worker::Date::now().as_millis() as i64;
+        let now = OffsetDateTime::from_unix_timestamp_nanos(now_ms as i128 * 1_000_000)
             .map_err(|e| worker::Error::RustError(e.to_string()))?;
         let offset = UtcOffset::from_hms(offset_hours, 0, 0).unwrap_or(UtcOffset::UTC);
         let today = now.to_offset(offset).date();
-        // One round trip for both: members get an empty list back.
-        let (me, led) = futures::join!(store.person(&id), store.led_members(&id, today));
-        let Some(me) = me? else {
-            return Ok(None);
+
+        let mut via_session = false;
+        let me = if let Some(tok) = actor::session_token(req) {
+            let hash = sha256_hex(tok.as_bytes());
+            if let Some(p) = store.session_person(&hash, now_ms).await? {
+                via_session = true;
+                Some(p)
+            } else {
+                None
+            }
+        } else {
+            None
         };
-        let led = if me.role() == Role::Cgl { led? } else { Vec::new() };
+
+        let me = match me {
+            Some(p) => p,
+            None if dev_picker_enabled => {
+                let Some(id) = actor::chosen_person(req) else {
+                    return Ok(None);
+                };
+                let Some(p) = store.person(&id).await? else {
+                    return Ok(None);
+                };
+                if !p.is_active() {
+                    return Ok(None);
+                }
+                p
+            }
+            None => return Ok(None),
+        };
+
+        let led = match me.role() {
+            Role::SuperAdmin => store
+                .active_people()
+                .await?
+                .into_iter()
+                .filter(|p| p.id != me.id)
+                .collect(),
+            Role::Cgl => store.led_members(&me.id, today).await?,
+            Role::Member => Vec::new(),
+        };
         let actor = Actor {
             person_id: me.id.clone(),
             role: me.role(),
@@ -271,8 +375,11 @@ impl App {
             scope,
             led,
             now,
+            now_ms,
             offset,
             today,
+            via_session,
+            dev_picker_enabled,
         }))
     }
 
@@ -294,11 +401,19 @@ impl App {
                 ("Library", "/library", icons::LIBRARY),
                 ("Our CG", "/cg", icons::SPROUT),
             ],
+            Role::SuperAdmin => &[
+                ("Zone", "/", icons::COMPASS),
+                ("Admin", "/admin", icons::SHIELD),
+                ("My journey", "/journey", icons::JOURNEY),
+                ("My log", "/mylog", icons::MY_LOG),
+                ("Library", "/library", icons::LIBRARY),
+            ],
         };
         Chrome {
             title: title.to_string(),
             viewer_name: self.me.name.clone(),
-            dev_picker: true,
+            dev_picker: self.dev_picker_enabled && !self.via_session,
+            signed_in_session: self.via_session,
             flash,
             tabs: tabs
                 .iter()
@@ -447,7 +562,8 @@ impl App {
     fn tab_for(&self, subject_id: &str) -> &'static str {
         match (subject_id == self.me.id, self.me.role()) {
             (true, Role::Member) => "/",
-            (true, Role::Cgl) => "/journey",
+            (true, Role::Cgl | Role::SuperAdmin) => "/journey",
+            (false, Role::SuperAdmin) => "/",
             (false, _) => "/members",
         }
     }
@@ -457,7 +573,7 @@ impl App {
     }
 
     /// The person whose journey this is, if the viewer may see it. Viewers only ever
-    /// see themselves or members they lead, both already loaded, so no query is needed.
+    /// see themselves or active people in scope, both already loaded.
     fn subject(&self, id: &str) -> Option<Person> {
         if !self.can(Action::ViewJourney, id, None) {
             return None;
@@ -465,11 +581,20 @@ impl App {
         std::iter::once(&self.me).chain(&self.led).find(|p| p.id == id).cloned()
     }
 
+    /// Who verifies `subject`'s verifiable milestones, and fallback role phrase.
+    async fn leader_for(&self, subject: &Person) -> Result<(Option<Person>, &'static str)> {
+        match subject.role() {
+            Role::Cgl => Ok((self.store.super_admin_person().await?, "your zone leader")),
+            Role::Member => Ok((self.store.cgl_of(&subject.id, self.today).await?, "your CGL")),
+            Role::SuperAdmin => Ok((None, "your zone leader")),
+        }
+    }
+
     async fn home(&self, flash: Option<String>) -> Result<Response> {
-        if self.me.role() == Role::Cgl {
-            self.cgl_home(flash).await
-        } else {
-            self.journey(&self.me.id, flash).await
+        match self.me.role() {
+            Role::SuperAdmin => self.zone_home(flash).await,
+            Role::Cgl => self.cgl_home(flash).await,
+            Role::Member => self.journey(&self.me.id, flash).await,
         }
     }
 
@@ -479,8 +604,9 @@ impl App {
         };
         let own = subject.id == self.me.id;
         let ids = [subject.id.as_str()];
-        let (events, cgl) = futures::join!(self.store.events_for(&ids), self.store.cgl_of(&subject.id, self.today));
-        let (items, cgl) = (replay(&events?), cgl?);
+        let (events, leader) = futures::join!(self.store.events_for(&ids), self.leader_for(&subject));
+        let (events, (leader, leader_fallback)) = (events?, leader?);
+        let items = replay(&events);
         let mut cards = Vec::new();
         let mut views = Vec::new();
         for area in &self.cat.areas {
@@ -491,11 +617,11 @@ impl App {
                 .iter()
                 .filter(|i| i.state.is_waiting() && self.cat.area_of(&i.activity_type) == Some(area.id.as_str()))
                 .count();
-            let waiting = match (waiting, own, &cgl) {
+            let waiting = match (waiting, own, &leader) {
                 (0, _, _) => None,
                 (n, true, Some(c)) => Some(format!("{n} waiting to share with {}", c.first_name())),
-                (n, true, None) => Some(format!("{n} waiting to share with your CGL")),
-                (n, false, _) => Some(format!("{n} waiting for you to confirm")),
+                (n, true, None) => Some(format!("{n} waiting to share with {leader_fallback}")),
+                (n, false, _) => Some(format!("{n} waiting to confirm")),
             };
             let log_actions = self
                 .cat
@@ -522,19 +648,120 @@ impl App {
                 cards.push(card(head, view, self.today.year()));
             }
         }
-        // Design 012: the viewer's own current goals. Goals are private to the member.
-        let current = if own {
-            self.goal_rows(&replay_goals(&self.store.goal_events(&self.me.id).await?))
-                .0
+
+        // Design 012 & personal engagement: goals, shared count, rhythm & badges are strictly own-only.
+        let (current, rhythm, badges, earned_badge_count, stage_ups, growing, first_steps, daily_verse_view) = if own {
+            let (goal_ev_res, shared_res) =
+                futures::join!(self.store.goal_events(&self.me.id), self.store.shared_items(&ids));
+            let goals = replay_goals(&goal_ev_res?);
+            let done_goals = goals.iter().filter(|g| g.state == GoalState::Done).count();
+            let (current, _) = self.goal_rows(&goals);
+            let shared_count = shared_res?.len();
+
+            let carried_for_self = self.member_views(&items, self.carried());
+            let overall_for_self = overall_stage(self.cat, &carried_for_self);
+            let r = personal_rhythm(&items, self.today);
+            let summary_line = if r.current_weeks > 0 {
+                format!(
+                    "{} week{} active in a row · {} in past 30 days",
+                    r.current_weeks,
+                    if r.current_weeks == 1 { "" } else { "s" },
+                    r.recent_30d_entries
+                )
+            } else if r.recent_30d_entries > 0 {
+                format!("{} logged in past 30 days", r.recent_30d_entries)
+            } else {
+                "Log anything this week to start a steady rhythm.".to_string()
+            };
+            let rhythm_view = RhythmView {
+                active_this_week: r.active_this_week,
+                last_4_weeks: r.last_4_weeks,
+                summary_line,
+            };
+            let raw_badges = milestone_badges(self.cat, &items, &views, overall_for_self, &r, shared_count, done_goals);
+            let earned_count = raw_badges.iter().filter(|b| b.earned).count();
+            let badge_views: Vec<BadgeView> = raw_badges
+                .into_iter()
+                .map(|b| BadgeView {
+                    title: b.title.to_string(),
+                    detail: b.detail.to_string(),
+                    earned: b.earned,
+                })
+                .collect();
+
+            let ups: Vec<StageUpRow> = recent_stage_ups(self.cat, &events, self.today, self.now, true)
+                .into_iter()
+                .map(|u| StageUpRow {
+                    area_name: u.area_name,
+                    stage_label: format!("Stage {} · {}", u.stage, stage_name(u.stage as usize)),
+                })
+                .collect();
+
+            let growing_rows: Vec<GrowingRow> = where_growing(self.cat, &views, true)
+                .into_iter()
+                .map(|g| GrowingRow {
+                    area_name: g.name,
+                    stage_label: format!("Stage {} · {}", g.stage, stage_name(g.stage as usize)),
+                    next_step: g.next_step,
+                    log_href: g
+                        .primary_log_type
+                        .map(|t| format!("/log?for={}&type={}&from=journey", subject.id, t)),
+                })
+                .collect();
+
+            let first_steps = if growing_rows.is_empty() {
+                ["pnp", "gospel", "gw_event"]
+                    .iter()
+                    .filter_map(|type_id| {
+                        let t = self.cat.activity_type(type_id)?;
+                        let area = self.cat.area(&t.area)?;
+                        Some(FirstStepRow {
+                            area_name: area.name.clone(),
+                            action_label: t.label.clone(),
+                            log_href: format!("/log?for={}&type={}&from=journey", subject.id, t.id),
+                        })
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+
+            let dv = daily_verse(self.cat, self.today).map(|v| DailyVerseView {
+                reference: v.reference.clone(),
+                category: v.category.clone(),
+                text: v.text.clone(),
+            });
+
+            (
+                current,
+                Some(rhythm_view),
+                badge_views,
+                earned_count,
+                ups,
+                growing_rows,
+                first_steps,
+                dv,
+            )
         } else {
-            Vec::new()
+            (
+                Vec::new(),
+                None,
+                Vec::new(),
+                0,
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                None,
+            )
         };
+
         // Design 007: the shared focus is shown to members on their own page.
         let focus = if own && self.me.role() == Role::Member {
             self.member_focus().await?
         } else {
             None
         };
+
         // Domain §6: summaries carry last year's per-year stages, so 1 January never lowers them.
         let carried = self.member_views(&items, self.carried());
         let overall = overall_stage(self.cat, &carried);
@@ -559,9 +786,13 @@ impl App {
                 }
             }
             OverallSummary {
-                badge: format!("Stage {ov} of 4"),
+                badge: if ov == 0 {
+                    "Starting out".to_string()
+                } else {
+                    format!("Stage {ov} of 4")
+                },
                 headline: if ov == 0 {
-                    "Before Stage 1".to_string()
+                    "Start every category to reach Stage 1".to_string()
                 } else {
                     stage_name(ov as usize).to_string()
                 },
@@ -573,7 +804,39 @@ impl App {
                 started: ov > 0,
             }
         });
+
+        let started_shared = started_shared_areas(self.cat, &views);
         let insights = member_insights(self.cat, &views, own || self.cat.giving_visible_to_cgl);
+        let (radar, radar_pending_msg) = if started_shared >= SNAPSHOT_MIN_STARTED {
+            (radar_chart(&insights), None)
+        } else {
+            let msg = if own {
+                format!(
+                    "Your journey radar appears once you’ve started {SNAPSHOT_MIN_STARTED} categories ({started_shared} of {SNAPSHOT_MIN_STARTED} so far)."
+                )
+            } else {
+                format!(
+                    "{}’s journey radar appears once {SNAPSHOT_MIN_STARTED} categories have started ({started_shared} of {SNAPSHOT_MIN_STARTED} so far).",
+                    subject.first_name()
+                )
+            };
+            (None, Some(msg))
+        };
+
+        let back_href = if own {
+            None
+        } else if self.me.role() == Role::SuperAdmin {
+            let memberships = self.store.current_memberships(self.today).await?;
+            let cg = memberships
+                .iter()
+                .find(|(pid, _, _)| pid == &subject.id)
+                .map(|(_, cg_id, _)| format!("/zone/cgs/{cg_id}"))
+                .unwrap_or_else(|| "/".to_string());
+            Some(cg)
+        } else {
+            Some("/members".to_string())
+        };
+
         let page = JourneyPage {
             chrome: self.chrome(&subject.name, flash, self.tab_for(&subject.id)),
             heading: if own {
@@ -591,9 +854,16 @@ impl App {
             } else {
                 format!("/log?for={}", subject.id)
             },
-            back_href: (!own).then(|| "/members".to_string()),
+            back_href,
             own,
             quick: if own { self.quick_logs(&items) } else { Vec::new() },
+            stage_ups,
+            growing,
+            first_steps,
+            daily_verse: daily_verse_view,
+            rhythm,
+            badges,
+            earned_badge_count,
             road: overall.map_or_else(Vec::new, road),
             here_label: if own {
                 "You’re here".into()
@@ -610,19 +880,17 @@ impl App {
                 )
             },
             focus,
-            radar: radar_chart(&insights),
+            radar,
+            radar_pending_msg,
             current,
             cards,
         };
         html(page)
     }
 
-    async fn cgl_home(&self, flash: Option<String>) -> Result<Response> {
-        let ids: Vec<&str> = self.led.iter().map(|p| p.id.as_str()).collect();
-        let events = self.store.events_for(&ids).await?;
-        let items = replay(&events);
+    fn build_queue_groups(&self, subjects: &[Person], items: &[Item]) -> Vec<QueueGroup> {
         let mut groups = Vec::new();
-        for person in &self.led {
+        for person in subjects {
             let rows: Vec<QueueRow> = items
                 .iter()
                 .filter(|i| i.subject_id == person.id && i.state.is_waiting())
@@ -641,11 +909,19 @@ impl App {
                 groups.push(QueueGroup {
                     member_id: person.id.clone(),
                     name: person.name.clone(),
-                    confirm_all: confirm_all_candidates(&items, &person.id).len(),
+                    confirm_all: confirm_all_candidates(items, &person.id).len(),
                     rows,
                 });
             }
         }
+        groups
+    }
+
+    async fn cgl_home(&self, flash: Option<String>) -> Result<Response> {
+        let ids: Vec<&str> = self.led.iter().map(|p| p.id.as_str()).collect();
+        let events = self.store.events_for(&ids).await?;
+        let items = replay(&events);
+        let groups = self.build_queue_groups(&self.led, &items);
         html(CglHomePage {
             chrome: self.chrome("To confirm", flash, "/"),
             first_name: self.me.first_name().into(),
@@ -653,41 +929,571 @@ impl App {
         })
     }
 
-    async fn members(&self) -> Result<Response> {
-        if self.me.role() != Role::Cgl {
-            return not_found();
-        }
-        let ids: Vec<&str> = self.led.iter().map(|p| p.id.as_str()).collect();
+    async fn cg_analytics(&self, cg_members: &[Person], allow_deactivate: bool) -> Result<CgAnalytics> {
+        let ids: Vec<&str> = cg_members.iter().map(|p| p.id.as_str()).collect();
         let (events, joined) = futures::join!(self.store.events_for(&ids), self.store.joined_on_many(&ids));
         let (events, joined) = (events?, joined?);
         let items = replay(&events);
-        let cg = self.group_members(&self.led, &joined);
+        let cg = self.group_members(cg_members, &joined);
         let groups = self.group_areas(&cg, &items, self.this_year());
         let focus =
             cg_focus(self.cat, &self.group_areas(&cg, &items, self.carried()), cg.len()).map(|f| self.focus_lines(&f));
         let trend = self.trend(&cg, &events);
-        let members = self
-            .led
+        let eng = group_engagement(&ids, &events, self.now);
+        let engagement = engagement_view(&eng, &|id| {
+            cg_members
+                .iter()
+                .find(|p| p.id == id)
+                .map(|p| p.first_name().to_string())
+        });
+        let members = cg_members
             .iter()
             .map(|person| {
                 let own: Vec<Item> = items.iter().filter(|i| i.subject_id == person.id).cloned().collect();
                 let overall = overall_stage(self.cat, &self.member_views(&own, self.carried()));
                 let last = last_updated(&events, &person.id).map(|t| fmt_date(self.local_date(t)));
                 MemberRow {
+                    id: person.id.clone(),
                     href: format!("/members/{}", person.id),
                     name: person.name.clone(),
                     overall: overall_label(overall),
                     last_updated: last.map_or("Nothing logged yet".into(), |d| format!("Last updated {d}")),
+                    can_deactivate: allow_deactivate && person.role() == Role::Member,
                 }
             })
             .collect();
-        html(MembersPage {
-            chrome: self.chrome("Members", None, "/members"),
+        Ok(CgAnalytics {
+            engagement,
             members,
             focus,
             trend,
-            areas: self.group_cards(groups),
+            areas: self.group_cards(cg_members, groups),
         })
+    }
+
+    async fn members(&self, flash: Option<String>) -> Result<Response> {
+        if self.me.role() != Role::Cgl {
+            return not_found();
+        }
+        let (analytics, cgs_led) = futures::join!(
+            self.cg_analytics(&self.led, true),
+            self.store.cgs_led_by(&self.me.id, self.today)
+        );
+        let analytics = analytics?;
+        let cgs = cgs_led?.into_iter().map(|c| (c.id, c.name)).collect::<Vec<_>>();
+        html(MembersPage {
+            chrome: self.chrome("Members", flash, "/members"),
+            cgs,
+            engagement: (!analytics.members.is_empty()).then_some(analytics.engagement),
+            members: analytics.members,
+            focus: analytics.focus,
+            trend: analytics.trend,
+            areas: analytics.areas,
+        })
+    }
+
+    async fn cgl_add_member(&self, form: &FormData) -> Result<Response> {
+        if self.me.role() != Role::Cgl {
+            return not_found();
+        }
+        let cgs_led = self.store.cgs_led_by(&self.me.id, self.today).await?;
+        let requested_cg = form.get_field("cg_id").unwrap_or_default();
+        let target_cg = if requested_cg.is_empty() {
+            cgs_led.first()
+        } else {
+            cgs_led.iter().find(|c| c.id == requested_cg)
+        };
+        let Some(cg) = target_cg else {
+            return not_found();
+        };
+        if !can_manage_cg_members(&self.actor, true) {
+            return not_found();
+        }
+        let name = form.get_field("name").unwrap_or_default().trim().to_string();
+        if name.is_empty() || name.chars().count() > 100 {
+            return message(400, "Please check that", "Please enter the member’s name.");
+        }
+        let raw_email = form.get_field("email").unwrap_or_default();
+        let email = if raw_email.trim().is_empty() {
+            return message(400, "Please check that", "Please enter the member’s email for sign-in.");
+        } else {
+            let Some(clean) = normalise_email(&raw_email) else {
+                return message(400, "Please check that", "Please enter a valid email address.");
+            };
+            if self
+                .store
+                .all_people()
+                .await?
+                .iter()
+                .any(|p| p.email.as_deref().is_some_and(|e| e.eq_ignore_ascii_case(&clean)))
+            {
+                return message(
+                    400,
+                    "Please check that",
+                    "That email is already assigned to another person.",
+                );
+            }
+            Some(clean)
+        };
+        let id = self.unique_person_id(&name).await?;
+        self.store
+            .create_person(
+                &id,
+                &name,
+                email.as_deref(),
+                "member",
+                Some(&cg.id),
+                self.today,
+                &self.me.id,
+                self.now_ms,
+            )
+            .await?;
+        redirect(&with_flash("/members", "member-added"), None)
+    }
+
+    async fn cgl_deactivate_member(&self, member_id: &str) -> Result<Response> {
+        if self.me.role() != Role::Cgl || !self.scope.leads.iter().any(|m| m == member_id) {
+            return not_found();
+        }
+        let Some(target) = self.store.person(member_id).await? else {
+            return not_found();
+        };
+        if target.role() != Role::Member || !can_manage_cg_members(&self.actor, true) {
+            return not_found();
+        }
+        self.store
+            .set_person_active(&target.id, false, &self.me.id, self.now_ms)
+            .await?;
+        redirect(&with_flash("/members", "member-deactivated"), None)
+    }
+
+    // ------------------------------------------------------------ Super Admin / Zone Leader
+
+    async fn zone_home(&self, flash: Option<String>) -> Result<Response> {
+        if !can_manage_zone(&self.actor) {
+            return not_found();
+        }
+        let (cgs_res, people_res, memberships_res) = futures::join!(
+            self.store.cgs(),
+            self.store.active_people(),
+            self.store.current_memberships(self.today)
+        );
+        let (cgs, people, memberships) = (cgs_res?, people_res?, memberships_res?);
+        let ids: Vec<&str> = people.iter().map(|p| p.id.as_str()).collect();
+        let events = self.store.events_for(&ids).await?;
+        let items = replay(&events);
+
+        // Waiting items belonging to CGLs across the zone.
+        let cgls: Vec<Person> = people.iter().filter(|p| p.role() == Role::Cgl).cloned().collect();
+        let groups = self.build_queue_groups(&cgls, &items);
+
+        // Zone-wide 30-day engagement across all active members in CGs (or all non-super-admin active people).
+        let member_ids: Vec<&str> = people
+            .iter()
+            .filter(|p| p.role() == Role::Member)
+            .map(|p| p.id.as_str())
+            .collect();
+        let zone_eng = group_engagement(&member_ids, &events, self.now);
+        let engagement = engagement_view(&zone_eng, &|id| {
+            people.iter().find(|p| p.id == id).map(|p| p.first_name().to_string())
+        });
+
+        let mut cg_summaries = Vec::with_capacity(cgs.len());
+        for cg in cgs {
+            let cg_cgls: Vec<String> = memberships
+                .iter()
+                .filter(|(_, cid, kind)| cid == &cg.id && kind == "cgl")
+                .filter_map(|(pid, _, _)| people.iter().find(|p| p.id == *pid).map(|p| p.first_name().to_string()))
+                .collect();
+            let cg_member_ids: Vec<&str> = memberships
+                .iter()
+                .filter(|(_, cid, kind)| cid == &cg.id && kind == "member")
+                .filter_map(|(pid, _, _)| people.iter().find(|p| p.id == *pid).map(|p| p.id.as_str()))
+                .collect();
+            let cg_eng = group_engagement(&cg_member_ids, &events, self.now);
+            cg_summaries.push(ZoneCgSummary {
+                id: cg.id,
+                name: cg.name,
+                cgl_names: if cg_cgls.is_empty() {
+                    "No CGL assigned".to_string()
+                } else {
+                    cg_cgls.join(", ")
+                },
+                member_count: cg_member_ids.len(),
+                active_30d: cg_eng.active_30d,
+                rate_30d_pct: cg_eng.rate_30d_pct,
+            });
+        }
+
+        html(ZoneHomePage {
+            chrome: self.chrome("Zone overview", flash, "/"),
+            first_name: self.me.first_name().into(),
+            engagement,
+            groups,
+            cgs: cg_summaries,
+        })
+    }
+
+    async fn zone_cg(&self, cg_id: &str) -> Result<Response> {
+        if !can_manage_zone(&self.actor) {
+            return not_found();
+        }
+        let Some(cg) = self.store.cg(cg_id).await? else {
+            return not_found();
+        };
+        let (members_res, leaders_res) = futures::join!(
+            self.store.cg_members(&cg.id, self.today),
+            self.store.cg_leaders(&cg.id, self.today)
+        );
+        let (cg_members, cg_leaders) = (members_res?, leaders_res?);
+        let analytics = self.cg_analytics(&cg_members, false).await?;
+        let cgl_names = if cg_leaders.is_empty() {
+            "No CGL assigned".to_string()
+        } else {
+            cg_leaders
+                .iter()
+                .map(|p| p.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        html(ZoneCgPage {
+            chrome: self.chrome(&cg.name, None, "/"),
+            cg_name: cg.name,
+            cgl_names,
+            engagement: analytics.engagement,
+            members: analytics.members,
+            focus: analytics.focus,
+            trend: analytics.trend,
+            areas: analytics.areas,
+        })
+    }
+
+    async fn admin_page(&self, flash: Option<String>) -> Result<Response> {
+        if !can_manage_zone(&self.actor) {
+            return not_found();
+        }
+        let (cgs_res, people_res, memberships_res) = futures::join!(
+            self.store.cgs(),
+            self.store.all_people(),
+            self.store.current_memberships(self.today)
+        );
+        let (cgs, people, memberships) = (cgs_res?, people_res?, memberships_res?);
+        let cg_names: HashMap<&str, &str> = cgs.iter().map(|c| (c.id.as_str(), c.name.as_str())).collect();
+
+        let cg_rows: Vec<AdminCgRow> = cgs
+            .iter()
+            .map(|cg| {
+                let cgl_names: Vec<String> = memberships
+                    .iter()
+                    .filter(|(_, cid, kind)| cid == &cg.id && kind == "cgl")
+                    .filter_map(|(pid, _, _)| {
+                        people
+                            .iter()
+                            .find(|p| p.id == *pid && p.is_active())
+                            .map(|p| p.first_name().to_string())
+                    })
+                    .collect();
+                let member_count = memberships
+                    .iter()
+                    .filter(|(pid, cid, kind)| {
+                        cid == &cg.id && kind == "member" && people.iter().any(|p| p.id == *pid && p.is_active())
+                    })
+                    .count();
+                AdminCgRow {
+                    id: cg.id.clone(),
+                    name: cg.name.clone(),
+                    cgl_names: if cgl_names.is_empty() {
+                        "None assigned".to_string()
+                    } else {
+                        cgl_names.join(", ")
+                    },
+                    member_count,
+                }
+            })
+            .collect();
+
+        let cg_options: Vec<(String, String)> = cgs.iter().map(|c| (c.id.clone(), c.name.clone())).collect();
+
+        let mut active_people = Vec::new();
+        let mut inactive_people = Vec::new();
+        for p in &people {
+            let mem = memberships.iter().find(|(pid, _, _)| pid == &p.id);
+            let cg_id = mem.map_or_else(String::new, |(_, cid, _)| cid.clone());
+            let cg_name = if cg_id.is_empty() {
+                "Unassigned".to_string()
+            } else {
+                cg_names
+                    .get(cg_id.as_str())
+                    .copied()
+                    .unwrap_or("Unassigned")
+                    .to_string()
+            };
+            let role_label = match p.role() {
+                Role::SuperAdmin => "Zone Leader",
+                Role::Cgl => "CGL",
+                Role::Member => "Member",
+            };
+            let row = AdminPersonRow {
+                id: p.id.clone(),
+                name: p.name.clone(),
+                email: p.email.clone().unwrap_or_default(),
+                role: p.role_str().to_string(),
+                role_label,
+                cg_id,
+                cg_name,
+                is_self: p.id == self.me.id,
+            };
+            if p.is_active() {
+                active_people.push(row);
+            } else {
+                inactive_people.push(row);
+            }
+        }
+
+        html(AdminPage {
+            chrome: self.chrome("Admin", flash, "/admin"),
+            cgs: cg_rows,
+            cg_options,
+            active_people,
+            inactive_people,
+        })
+    }
+
+    async fn admin_create_cg(&self, form: &FormData) -> Result<Response> {
+        if !can_manage_zone(&self.actor) {
+            return not_found();
+        }
+        let name = form.get_field("name").unwrap_or_default().trim().to_string();
+        if name.is_empty() || name.chars().count() > 80 {
+            return message(400, "Please check that", "Please enter a name for the cell group.");
+        }
+        let id = self.unique_cg_id(&name).await?;
+        self.store.create_cg(&id, &name, &self.me.id, self.now_ms).await?;
+        redirect(&with_flash("/admin", "cg-created"), None)
+    }
+
+    async fn admin_create_person(&self, form: &FormData) -> Result<Response> {
+        if !can_manage_zone(&self.actor) {
+            return not_found();
+        }
+        let name = form.get_field("name").unwrap_or_default().trim().to_string();
+        if name.is_empty() || name.chars().count() > 100 {
+            return message(400, "Please check that", "Please enter the person’s name.");
+        }
+        let role = match form.get_field("role").unwrap_or_default().as_str() {
+            "cgl" => "cgl",
+            "super_admin" => "super_admin",
+            _ => "member",
+        };
+        let raw_email = form.get_field("email").unwrap_or_default();
+        let email = if raw_email.trim().is_empty() {
+            None
+        } else {
+            let Some(clean) = normalise_email(&raw_email) else {
+                return message(400, "Please check that", "Please enter a valid email address.");
+            };
+            if self
+                .store
+                .all_people()
+                .await?
+                .iter()
+                .any(|p| p.email.as_deref().is_some_and(|e| e.eq_ignore_ascii_case(&clean)))
+            {
+                return message(
+                    400,
+                    "Please check that",
+                    "That email is already assigned to another account.",
+                );
+            }
+            Some(clean)
+        };
+
+        let raw_cg = form.get_field("cg_id").unwrap_or_default();
+        let cg_id = if role == "super_admin" || raw_cg.trim().is_empty() {
+            None
+        } else {
+            let Some(cg) = self.store.cg(raw_cg.trim()).await? else {
+                return message(400, "Please check that", "Unknown cell group.");
+            };
+            Some(cg.id)
+        };
+
+        let id = self.unique_person_id(&name).await?;
+        self.store
+            .create_person(
+                &id,
+                &name,
+                email.as_deref(),
+                role,
+                cg_id.as_deref(),
+                self.today,
+                &self.me.id,
+                self.now_ms,
+            )
+            .await?;
+        redirect(&with_flash("/admin", "person-added"), None)
+    }
+
+    async fn admin_update_person(&self, person_id: &str, form: &FormData) -> Result<Response> {
+        if !can_manage_zone(&self.actor) {
+            return not_found();
+        }
+        let Some(target) = self.store.person(person_id).await? else {
+            return not_found();
+        };
+        let name = form.get_field("name").unwrap_or_default().trim().to_string();
+        if name.is_empty() || name.chars().count() > 100 {
+            return message(400, "Please check that", "Please enter the person’s name.");
+        }
+        let new_role = match form.get_field("role").unwrap_or_default().as_str() {
+            "cgl" => "cgl",
+            "super_admin" => "super_admin",
+            "member" => "member",
+            _ => return message(400, "Please check that", "Invalid role."),
+        };
+        if target.role() == Role::SuperAdmin
+            && new_role != "super_admin"
+            && self.store.count_active_super_admins().await? <= 1
+        {
+            return message(
+                400,
+                "Cannot change role",
+                "There must always be at least one active Super Admin.",
+            );
+        }
+        let raw_email = form.get_field("email").unwrap_or_default();
+        let email = if raw_email.trim().is_empty() {
+            None
+        } else {
+            let Some(clean) = normalise_email(&raw_email) else {
+                return message(400, "Please check that", "Please enter a valid email address.");
+            };
+            if self
+                .store
+                .all_people()
+                .await?
+                .iter()
+                .any(|p| p.id != target.id && p.email.as_deref().is_some_and(|e| e.eq_ignore_ascii_case(&clean)))
+            {
+                return message(
+                    400,
+                    "Please check that",
+                    "That email is already assigned to another account.",
+                );
+            }
+            Some(clean)
+        };
+
+        self.store
+            .update_person(&target.id, &name, email.as_deref(), new_role, &self.me.id, self.now_ms)
+            .await?;
+
+        // Keep CG membership kind in sync if role changed.
+        if target.role_str() != new_role {
+            let memberships = self.store.current_memberships(self.today).await?;
+            if let Some((_, cg_id, _)) = memberships.iter().find(|(pid, _, _)| pid == &target.id) {
+                match new_role {
+                    "cgl" => {
+                        self.store
+                            .assign_cg(&target.id, Some(cg_id), "cgl", self.today, &self.me.id, self.now_ms)
+                            .await?;
+                    }
+                    "member" => {
+                        self.store
+                            .assign_cg(&target.id, Some(cg_id), "member", self.today, &self.me.id, self.now_ms)
+                            .await?;
+                    }
+                    _ => {
+                        self.store
+                            .assign_cg(&target.id, None, "member", self.today, &self.me.id, self.now_ms)
+                            .await?;
+                    }
+                }
+            }
+        }
+        redirect(&with_flash("/admin", "person-updated"), None)
+    }
+
+    async fn admin_assign_cg(&self, person_id: &str, form: &FormData) -> Result<Response> {
+        if !can_manage_zone(&self.actor) {
+            return not_found();
+        }
+        let Some(target) = self.store.person(person_id).await? else {
+            return not_found();
+        };
+        let raw_cg = form.get_field("cg_id").unwrap_or_default();
+        let cg_id = if raw_cg.trim().is_empty() {
+            None
+        } else {
+            let Some(cg) = self.store.cg(raw_cg.trim()).await? else {
+                return message(400, "Please check that", "Unknown cell group.");
+            };
+            Some(cg.id)
+        };
+        let kind = if target.role() == Role::Cgl { "cgl" } else { "member" };
+        self.store
+            .assign_cg(&target.id, cg_id.as_deref(), kind, self.today, &self.me.id, self.now_ms)
+            .await?;
+        redirect(&with_flash("/admin", "cg-assigned"), None)
+    }
+
+    async fn admin_set_status(&self, person_id: &str, form: &FormData) -> Result<Response> {
+        if !can_manage_zone(&self.actor) {
+            return not_found();
+        }
+        let Some(target) = self.store.person(person_id).await? else {
+            return not_found();
+        };
+        let active = form.get_field("active").unwrap_or_default() == "1";
+        if !active && target.id == self.me.id {
+            return message(
+                400,
+                "Cannot deactivate yourself",
+                "Another Super Admin would need to make that change.",
+            );
+        }
+        if !active && target.role() == Role::SuperAdmin && self.store.count_active_super_admins().await? <= 1 {
+            return message(
+                400,
+                "Cannot deactivate",
+                "There must always be at least one active Super Admin.",
+            );
+        }
+        self.store
+            .set_person_active(&target.id, active, &self.me.id, self.now_ms)
+            .await?;
+        let flash = if active { "reactivated" } else { "deactivated" };
+        redirect(&with_flash("/admin", flash), None)
+    }
+
+    async fn unique_cg_id(&self, name: &str) -> Result<String> {
+        let base = slugify_id(name, "cg");
+        if self.store.cg(&base).await?.is_none() {
+            return Ok(base);
+        }
+        for _ in 0..8 {
+            let suffix = &uuid::Uuid::new_v4().to_string()[..4];
+            let cand = format!("{base}-{suffix}");
+            if self.store.cg(&cand).await?.is_none() {
+                return Ok(cand);
+            }
+        }
+        Ok(uuid::Uuid::new_v4().to_string())
+    }
+
+    async fn unique_person_id(&self, name: &str) -> Result<String> {
+        let base = slugify_id(name, "person");
+        if self.store.person(&base).await?.is_none() {
+            return Ok(base);
+        }
+        for _ in 0..8 {
+            let suffix = &uuid::Uuid::new_v4().to_string()[..4];
+            let cand = format!("{base}-{suffix}");
+            if self.store.person(&cand).await?.is_none() {
+                return Ok(cand);
+            }
+        }
+        Ok(uuid::Uuid::new_v4().to_string())
     }
 
     /// Design 013: the CG's month-by-month trend (rolling 6-month window), for a CG
@@ -837,12 +1643,11 @@ impl App {
         Ok(cg_focus(self.cat, &groups, cg.len()).map(|f| self.focus_lines(&f)))
     }
 
-    /// Design 008: the CGL's own CG, area by area. Only members this CGL leads
-    /// today (`self.led`) are ever loaded, so nothing outside the CG can appear.
-    fn group_cards(&self, groups: Vec<(String, GroupArea)>) -> Vec<GroupCard> {
+    /// Design 008: one CG laid out area by area. Only members in `cg_members` appear.
+    fn group_cards(&self, cg_members: &[Person], groups: Vec<(String, GroupArea)>) -> Vec<GroupCard> {
         let first_names = |ids: &[String]| {
             ids.iter()
-                .filter_map(|id| self.led.iter().find(|p| p.id == *id))
+                .filter_map(|id| cg_members.iter().find(|p| p.id == *id))
                 .map(|p| p.first_name().to_string())
                 .collect::<Vec<_>>()
                 .join(", ")
@@ -872,7 +1677,7 @@ impl App {
                         .iter()
                         .map(|ids| {
                             ids.iter()
-                                .filter_map(|id| self.led.iter().find(|p| p.id == *id))
+                                .filter_map(|id| cg_members.iter().find(|p| p.id == *id))
                                 .map(|p| p.name.clone())
                                 .collect()
                         })
@@ -1020,11 +1825,12 @@ impl App {
 
     /// Design 011: reflections shared in the viewer's CG, newest first.
     /// A member sees their current CG's members; a CGL sees the members they lead.
-    /// Withdrawn or deleted entries take their reflection with them.
+    /// Super Admin has no cross-CG reflection feed (404).
     async fn cg(&self) -> Result<Response> {
         let people = match self.me.role() {
             Role::Member => self.store.cg_mates(&self.me.id, self.today).await?,
             Role::Cgl => self.led.clone(),
+            Role::SuperAdmin => return not_found(),
         };
         let ids: Vec<&str> = people.iter().map(|p| p.id.as_str()).collect();
         let (events, shared) = futures::join!(self.store.events_for(&ids), self.store.shared_items(&ids));
@@ -1056,15 +1862,15 @@ impl App {
     /// Everything the viewer logged for themselves, newest first, with Delete.
     async fn my_log(&self, flash: Option<String>) -> Result<Response> {
         let ids = [self.me.id.as_str()];
-        let (events, cgl, shared) = futures::join!(
+        let (events, leader, shared) = futures::join!(
             self.store.events_for(&ids),
-            self.store.cgl_of(&self.me.id, self.today),
+            self.leader_for(&self.me),
             self.store.shared_items(&ids)
         );
-        let (events, cgl, shared) = (events?, cgl?, shared?);
-        let cgl_name = cgl
+        let (events, (leader, leader_fallback), shared) = (events?, leader?, shared?);
+        let leader_name = leader
             .as_ref()
-            .map_or("your CGL".to_string(), |c| c.first_name().to_string());
+            .map_or(leader_fallback.to_string(), |c| c.first_name().to_string());
         let mut items: Vec<Item> = replay(&events)
             .into_iter()
             .filter(|i| !matches!(i.state, ItemState::Withdrawn | ItemState::Voided))
@@ -1077,17 +1883,17 @@ impl App {
                 if i.entered_by != i.subject_id {
                     meta.push(format!(
                         "added by {}",
-                        if i.entered_by == cgl.as_ref().map_or("", |c| c.id.as_str()) {
-                            cgl_name.as_str()
+                        if i.entered_by == leader.as_ref().map_or("", |c| c.id.as_str()) {
+                            leader_name.as_str()
                         } else {
-                            "your CGL"
+                            "your leader"
                         }
                     ));
                 }
                 if i.confirmed_by.is_some() {
-                    meta.push(format!("confirmed with {cgl_name}"));
+                    meta.push(format!("confirmed with {leader_name}"));
                 }
-                let (chip, chip_class) = chip(i.state, &cgl_name);
+                let (chip, chip_class) = chip(i.state, &leader_name);
                 let area = self
                     .cat
                     .area_of(&i.activity_type)
@@ -1100,7 +1906,7 @@ impl App {
                     meta: meta.join(" · "),
                     chip,
                     chip_class,
-                    note: i.chat_note.as_ref().map(|n| format!("{cgl_name}: “{}”", n.text)),
+                    note: i.chat_note.as_ref().map(|n| format!("{leader_name}: “{}”", n.text)),
                     reflection: i.reflection.clone(),
                     reflection_shared: shared.contains(&i.id),
                     can_delete: self.can(Action::Withdraw, &self.me.id, Some(i))
@@ -1126,17 +1932,15 @@ impl App {
             return not_found();
         }
         let ids = [subject.id.as_str()];
-        let (events, cgl, shared) = futures::join!(
+        let (events, leader, shared) = futures::join!(
             self.store.events_for(&ids),
-            self.store.cgl_of(&subject.id, self.today),
+            self.leader_for(&subject),
             self.store.shared_items(&ids)
         );
-        let (events, cgl, shared) = (events?, cgl?, shared?);
-        // Names of everyone who acted on these items: usually just the member, their CGL
-        // and the viewer. Only an unknown actor (e.g. a former CGL) needs a lookup.
+        let (events, (leader, leader_fallback), shared) = (events?, leader?, shared?);
         let mut names: HashMap<String, String> = std::iter::once(&self.me)
             .chain(&self.led)
-            .chain(&cgl)
+            .chain(&leader)
             .map(|p| (p.id.clone(), p.first_name().to_string()))
             .collect();
         if events.iter().any(|e| !names.contains_key(&e.actor_id)) {
@@ -1149,7 +1953,7 @@ impl App {
             );
         }
         let name = |id: &str| names.get(id).cloned().unwrap_or_else(|| "someone".into());
-        let cgl_name = cgl.map_or("your CGL".into(), |c| c.first_name().to_string());
+        let leader_name = leader.map_or(leader_fallback.into(), |c| c.first_name().to_string());
         let mut items: Vec<Item> = replay(&events)
             .into_iter()
             .filter(|i| self.cat.area_of(&i.activity_type) == Some(area.id.as_str()))
@@ -1168,7 +1972,7 @@ impl App {
                 if let Some(v) = &i.voided {
                     meta.push(format!("removed by {}: {}", name(&v.by), v.text));
                 }
-                let (chip, chip_class) = chip(i.state, &cgl_name);
+                let (chip, chip_class) = chip(i.state, &leader_name);
                 EntryRow {
                     id: i.id.clone(),
                     what: describe(self.cat, i),
@@ -1176,7 +1980,7 @@ impl App {
                     chip,
                     chip_class,
                     note: i.chat_note.as_ref().map(|n| format!("{}: “{}”", name(&n.by), n.text)),
-                    // Design 011: the CGL sees a reflection only when the member shared it.
+                    // Design 011: only the member sees private reflections; leaders see shared ones.
                     reflection: if subject.id == self.me.id || shared.contains(&i.id) {
                         i.reflection.clone()
                     } else {
@@ -1191,10 +1995,9 @@ impl App {
             .collect();
         let back_href = match (subject.id == self.me.id, self.me.role()) {
             (true, Role::Member) => "/".to_string(),
-            (true, Role::Cgl) => "/journey".to_string(),
+            (true, Role::Cgl | Role::SuperAdmin) => "/journey".to_string(),
             (false, _) => format!("/members/{}", subject.id),
         };
-        // Design 015: per-year areas show the stage reached in each year, newest first.
         let years = if area.window == Some(Window::Year) {
             let this = self.today.year();
             let mut ys = active_years(self.cat, &area.id, &items);
@@ -1261,7 +2064,7 @@ impl App {
             .filter(|g| !g.types.is_empty())
             .collect();
         html(LogPickPage {
-            chrome: self.chrome("Log", None, if own { "/log" } else { "/members" }),
+            chrome: self.chrome("Log", None, if own { "/log" } else { self.tab_for(&subject.id) }),
             heading: if own {
                 "What did you do?".into()
             } else {
@@ -1292,11 +2095,11 @@ impl App {
             Some(Field::Pick { options, .. }) => ("pick", options.clone(), String::new()),
             Some(Field::Text { placeholder }) => ("text", Vec::new(), placeholder.clone().unwrap_or_default()),
         };
-        let cgl = self.store.cgl_of(&subject.id, self.today).await?;
-        let mut hint = if t.needs_confirming && self.me.role() == Role::Member {
+        let (leader, leader_fallback) = self.leader_for(&subject).await?;
+        let mut hint = if t.needs_confirming && own && matches!(self.me.role(), Role::Member | Role::Cgl) {
             format!(
-                "You'll share this one with {} before it counts, usually at your monthly CG meeting.",
-                cgl.as_ref().map_or("your CGL", |c| c.first_name())
+                "You’ll share this one with {} before it counts, usually at your monthly CG meeting.",
+                leader.as_ref().map_or(leader_fallback, |c| c.first_name())
             )
         } else if !own {
             format!(
@@ -1316,7 +2119,7 @@ impl App {
             None => String::new(),
         };
         html(LogFormPage {
-            chrome: self.chrome(&t.label, None, if own { "/log" } else { "/members" }),
+            chrome: self.chrome(&t.label, None, if own { "/log" } else { self.tab_for(&subject.id) }),
             heading: if own {
                 t.label.clone()
             } else {
@@ -1334,7 +2137,7 @@ impl App {
             request_key: uuid::Uuid::new_v4().to_string(),
             back_href: if from_journey {
                 if own {
-                    "/".into()
+                    self.tab_for(&subject.id).to_string()
                 } else {
                     format!("/members/{}", subject.id)
                 }
@@ -1382,7 +2185,7 @@ impl App {
             Err(why) => return message(400, "Please check that", why),
         };
         let back = if subject.id == self.me.id {
-            "/".to_string()
+            self.tab_for(&self.me.id).to_string()
         } else {
             format!("/members/{}", subject.id)
         };
@@ -1438,24 +2241,28 @@ impl App {
             kind: EventKind::Submitted,
             subject_id: subject.id.clone(),
             actor_id: self.me.id.clone(),
-            source: if self.me.role() == Role::Cgl {
-                Source::Cgl
-            } else {
-                Source::Member
+            // SuperAdmin counts immediately; CGL on someone else's behalf counts immediately;
+            // Member (and CGL logging for themselves) enters as Member so verifiable milestones wait.
+            source: match self.me.role() {
+                Role::SuperAdmin => Source::Admin,
+                Role::Cgl if !own => Source::Cgl,
+                Role::Cgl | Role::Member => Source::Member,
             },
             activity_type: Some(t.id.clone()),
             value,
             occurred_on: Some(occurred_on),
             recorded_at: self.now,
             requires_confirmation: t.needs_confirming,
-            // Only a member logging for themselves can attach a reflection.
+            // Only the person logging for themselves can attach a reflection.
             note: (own && !reflection.trim().is_empty()).then(|| reflection.trim().chars().take(1000).collect()),
             request_key,
         })
     }
 
     /// The weekly check-in: everything people typically do in a week, on one screen.
-    fn checkin_form(&self, flash: Option<String>) -> Result<Response> {
+    async fn checkin_form(&self, flash: Option<String>) -> Result<Response> {
+        let (leader, leader_fallback) = self.leader_for(&self.me).await?;
+        let leader_label = leader.as_ref().map_or(leader_fallback, |c| c.first_name()).to_string();
         let rows = self
             .cat
             .activity_types
@@ -1473,10 +2280,11 @@ impl App {
                     field_kind,
                     options,
                     placeholder,
-                    waits: t.needs_confirming && self.me.role() == Role::Member,
+                    waits: t.needs_confirming && matches!(self.me.role(), Role::Member | Role::Cgl),
                 }
             })
             .collect();
+        let _ = leader_label;
         html(CheckinPage {
             chrome: self.chrome("Weekly check-in", flash, self.tab_for(&self.me.id)),
             rows,
@@ -1484,7 +2292,7 @@ impl App {
         })
     }
 
-    async fn checkin(&self, form: &worker::FormData) -> Result<Response> {
+    async fn checkin(&self, form: &FormData) -> Result<Response> {
         let picked: Vec<String> = form
             .get_all("pick")
             .unwrap_or_default()
@@ -1504,7 +2312,6 @@ impl App {
                 return not_found();
             };
             let value = form.get_field(&format!("value_{type_id}")).unwrap_or_default();
-            // One request key per entry, derived from the form's key, so a double tap logs once.
             let entry_key = (!key.is_empty()).then(|| format!("{key}:{type_id}"));
             match self.submission(&self.me, t, &value, Some(self.today), entry_key, "") {
                 Ok(event) => events.push(event),
@@ -1514,7 +2321,7 @@ impl App {
         for event in &events {
             self.store.append(event, 0).await?;
         }
-        redirect(&with_flash("/", "checkin"), None)
+        redirect(&with_flash(self.tab_for(&self.me.id), "checkin"), None)
     }
 
     /// Up to three one-tap buttons on the member's own journey: the activities they log most
@@ -1546,7 +2353,6 @@ impl App {
         let Some(item) = replay(&events).into_iter().next() else {
             return not_found();
         };
-        // "Delete" means withdraw while it waits, void once it counts; the log keeps both.
         let deleting = action == "delete";
         let action = match (action, item.state.is_waiting()) {
             ("delete", true) => "withdraw",
@@ -1562,6 +2368,14 @@ impl App {
         };
         if !self.can(action, &item.subject_id, Some(&item)) {
             return not_found();
+        }
+        if matches!(kind, EventKind::Confirmed | EventKind::ChatRequested) {
+            let Some(subject) = self.store.person(&item.subject_id).await? else {
+                return not_found();
+            };
+            if !can_confirm_subject(&self.actor, subject.role(), true) {
+                return not_found();
+            }
         }
         let note = match kind {
             EventKind::ChatRequested => Some(note.unwrap_or_else(|| "Let’s chat about this one at CG.".into())),
@@ -1593,6 +2407,12 @@ impl App {
         if !self.scope.leads.iter().any(|m| m == subject_id) {
             return not_found();
         }
+        let Some(subject) = self.store.person(subject_id).await? else {
+            return not_found();
+        };
+        if !can_confirm_subject(&self.actor, subject.role(), true) {
+            return not_found();
+        }
         let events = self.store.events_for(&[subject_id]).await?;
         let items = replay(&events);
         let mut changed = false;
@@ -1620,10 +2440,10 @@ impl App {
             kind,
             subject_id: item.subject_id.clone(),
             actor_id: self.me.id.clone(),
-            source: if self.me.role() == Role::Cgl {
-                Source::Cgl
-            } else {
-                Source::Member
+            source: match self.me.role() {
+                Role::SuperAdmin => Source::Admin,
+                Role::Cgl => Source::Cgl,
+                Role::Member => Source::Member,
             },
             activity_type: None,
             value: None,
@@ -1640,18 +2460,39 @@ impl App {
     }
 }
 
+fn slugify_id(raw: &str, fallback: &str) -> String {
+    let mut out = String::new();
+    let mut prev_dash = false;
+    for ch in raw.chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch.to_ascii_lowercase());
+            prev_dash = false;
+        } else if !prev_dash && !out.is_empty() {
+            out.push('-');
+            prev_dash = true;
+        }
+    }
+    let trimmed = out.trim_matches('-').chars().take(24).collect::<String>();
+    if trimmed.is_empty() {
+        format!("{fallback}-{}", &uuid::Uuid::new_v4().to_string()[..6])
+    } else {
+        trimmed
+    }
+}
+
 // ---------------------------------------------------------------- responses
 
-fn html(page: impl Template) -> Result<Response> {
+pub fn html(page: impl Template) -> Result<Response> {
     let body = page.render().map_err(|e| worker::Error::RustError(e.to_string()))?;
     Response::from_html(body)
 }
 
-fn message(status: u16, heading: &str, body: &str) -> Result<Response> {
+pub fn message(status: u16, heading: &str, body: &str) -> Result<Response> {
     let chrome = Chrome {
         title: heading.into(),
         viewer_name: String::new(),
         dev_picker: false,
+        signed_in_session: false,
         flash: None,
         tabs: Vec::new(),
     };
@@ -1682,14 +2523,20 @@ fn with_flash(path: &str, code: &str) -> String {
 }
 
 async fn dev_picker(store: &Store) -> Result<Response> {
-    let people = store.people().await?.into_iter().map(|p| {
-        let role = if p.role() == Role::Cgl { "CGL" } else { "member" }.to_string();
+    let people = store.active_people().await?.into_iter().map(|p| {
+        let role = match p.role() {
+            Role::SuperAdmin => "Zone Leader / Super Admin",
+            Role::Cgl => "CGL",
+            Role::Member => "member",
+        }
+        .to_string();
         (format!("/dev/as/{}", p.id), p.name, role)
     });
     let chrome = Chrome {
         title: "Choose a person".into(),
         viewer_name: String::new(),
         dev_picker: false,
+        signed_in_session: false,
         flash: None,
         tabs: Vec::new(),
     };

@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Admin</h1>
+<p class="sub">Manage cell groups, roles, and people. Every change is logged; inactive people keep their history safely.</p>
+
+<section class="card" aria-label="Cell groups">
+  <div class="card-h"><h2>Cell groups</h2><span class="meta">{{ cgs.len() }} total</span></div>
+  {% for c in cgs %}
+  <div class="admin-row">
+    <div class="admin-top"><span class="what"><a href="/zone/cgs/{{ c.id }}"><b>{{ c.name }}</b></a></span><span class="meta">{{ c.member_count }} member{% if c.member_count != 1 %}s{% endif %}</span></div>
+    <div class="admin-sub">CGL: {{ c.cgl_names }}</div>
+  </div>
+  {% endfor %}
+  <details style="margin-top: var(--s3);">
+    <summary>+ Add cell group</summary>
+    <form class="admin-panel" method="post" action="/admin/cgs">
+      <label for="cg-name">Cell group name</label>
+      <input id="cg-name" name="name" required maxlength="80" placeholder="e.g. CG Faith">
+      <button class="btn small form-submit">Create CG</button>
+    </form>
+  </details>
+</section>
+
+<section class="card" aria-label="Add person">
+  <div class="card-h"><h2>Add a person</h2></div>
+  <details>
+    <summary>+ New member, CGL, or Zone Leader</summary>
+    <form class="admin-panel" method="post" action="/admin/people">
+      <label for="new-name">Full name</label>
+      <input id="new-name" name="name" required maxlength="100" placeholder="e.g. Sarah Lim">
+      <label for="new-email">Email (for magic-link sign-in)</label>
+      <input id="new-email" name="email" type="email" maxlength="254" placeholder="sarah@example.com">
+      <label for="new-role">Role</label>
+      <select id="new-role" name="role">
+        <option value="member">Member</option>
+        <option value="cgl">CGL</option>
+        <option value="super_admin">Zone Leader (Super Admin)</option>
+      </select>
+      <label for="new-cg">Cell group</label>
+      <select id="new-cg" name="cg_id">
+        <option value="">Unassigned</option>
+        {% for (id, name) in cg_options %}<option value="{{ id }}">{{ name }}</option>{% endfor %}
+      </select>
+      <button class="btn small form-submit">Add person</button>
+    </form>
+  </details>
+</section>
+
+<h2>Active people ({{ active_people.len() }})</h2>
+<div class="card">
+  {% for p in active_people %}
+  <div class="admin-row">
+    <div class="admin-top">
+      <span class="what"><b>{{ p.name }}</b></span>
+      <span class="role-badge {{ p.role }}">{{ p.role_label }}</span>
+    </div>
+    <div class="admin-sub">{% if p.email.is_empty() %}No email set{% else %}{{ p.email }}{% endif %} · {{ p.cg_name }}</div>
+    <details style="margin-top: var(--s1);">
+      <summary>Manage {{ p.name }}</summary>
+      <div class="admin-panel">
+        <form method="post" action="/admin/people/{{ p.id }}/update">
+          <label for="name-{{ p.id }}">Name</label>
+          <input id="name-{{ p.id }}" name="name" required maxlength="100" value="{{ p.name }}">
+          <label for="email-{{ p.id }}">Email</label>
+          <input id="email-{{ p.id }}" name="email" type="email" maxlength="254" value="{{ p.email }}">
+          <label for="role-{{ p.id }}">Role</label>
+          <select id="role-{{ p.id }}" name="role">
+            <option value="member"{% if p.role == "member" %} selected{% endif %}>Member</option>
+            <option value="cgl"{% if p.role == "cgl" %} selected{% endif %}>CGL</option>
+            <option value="super_admin"{% if p.role == "super_admin" %} selected{% endif %}>Zone Leader (Super Admin)</option>
+          </select>
+          <button class="btn small form-submit">Save details</button>
+        </form>
+        {% if p.role != "super_admin" %}
+        <form method="post" action="/admin/people/{{ p.id }}/cg">
+          <label for="cg-{{ p.id }}">Move cell group</label>
+          <select id="cg-{{ p.id }}" name="cg_id">
+            <option value="">Unassigned</option>
+            {% for (id, name) in cg_options %}<option value="{{ id }}"{% if p.cg_id == *id %} selected{% endif %}>{{ name }}</option>{% endfor %}
+          </select>
+          <button class="btn small ghost form-submit">Update CG</button>
+        </form>
+        {% endif %}
+        {% if !p.is_self %}
+        <form method="post" action="/admin/people/{{ p.id }}/status">
+          <input type="hidden" name="active" value="0">
+          <button class="linkbtn danger">Mark inactive</button>
+        </form>
+        {% endif %}
+      </div>
+    </details>
+  </div>
+  {% endfor %}
+</div>
+
+{% if !inactive_people.is_empty() %}
+<details class="card">
+  <summary>Inactive people ({{ inactive_people.len() }})</summary>
+  <div style="margin-top: var(--s3);">
+    {% for p in inactive_people %}
+    <div class="admin-row">
+      <div class="admin-top"><span class="what">{{ p.name }}</span><span class="role-badge">{{ p.role_label }}</span></div>
+      <div class="admin-sub">{% if p.email.is_empty() %}No email{% else %}{{ p.email }}{% endif %}</div>
+      <form method="post" action="/admin/people/{{ p.id }}/status" style="margin-top: var(--s2);">
+        <input type="hidden" name="active" value="1">
+        <button class="btn small ghost">Reactivate</button>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+</details>
+{% endif %}
+{% endblock %}

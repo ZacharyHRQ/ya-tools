@@ -2,7 +2,7 @@
 
 use journey_core::{Event, EventKind, GoalEvent, GoalEventKind, Horizon, Role, Source};
 use serde::Deserialize;
-use time::{Date, OffsetDateTime};
+use time::{Date, Duration, OffsetDateTime};
 use worker::wasm_bindgen::JsValue;
 use worker::{D1Database, Result};
 
@@ -14,17 +14,47 @@ pub struct Store {
 pub struct Person {
     pub id: String,
     pub name: String,
+    pub email: Option<String>,
     pub role: String,
+    pub active: f64,
+    pub is_super_admin: f64,
+    pub seen_guide_at: Option<f64>,
 }
 
 impl Person {
     pub fn role(&self) -> Role {
-        if self.role == "cgl" { Role::Cgl } else { Role::Member }
+        if self.is_super_admin != 0.0 {
+            Role::SuperAdmin
+        } else if self.role == "cgl" {
+            Role::Cgl
+        } else {
+            Role::Member
+        }
+    }
+
+    pub fn role_str(&self) -> &'static str {
+        if self.is_super_admin != 0.0 {
+            "super_admin"
+        } else if self.role == "cgl" {
+            "cgl"
+        } else {
+            "member"
+        }
+    }
+
+    pub fn is_active(&self) -> bool {
+        self.active != 0.0
     }
 
     pub fn first_name(&self) -> &str {
         self.name.split_whitespace().next().unwrap_or(&self.name)
     }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Cg {
+    pub id: String,
+    pub name: String,
 }
 
 /// What happened to a conditional append.
@@ -54,6 +84,8 @@ struct EventRow {
     request_key: Option<String>,
 }
 
+const PERSON_COLUMNS: &str = "id, name, email, role, active, is_super_admin, seen_guide_at";
+const P_COLUMNS: &str = "p.id, p.name, p.email, p.role, p.active, p.is_super_admin, p.seen_guide_at";
 const EVENT_COLUMNS: &str = "id, item_id, kind, subject_id, actor_id, source, activity_type, value, occurred_on, \
      recorded_at, requires_confirmation, note, request_key";
 
@@ -68,34 +100,175 @@ impl Store {
     }
 
     pub async fn person(&self, id: &str) -> Result<Option<Person>> {
-        self.db
-            .prepare("SELECT id, name, role FROM people WHERE id = ?1")
-            .bind(&[id.into()])?
-            .first(None)
-            .await
+        let sql = format!("SELECT {PERSON_COLUMNS} FROM people WHERE id = ?1");
+        self.db.prepare(sql).bind(&[id.into()])?.first(None).await
+    }
+
+    pub async fn person_by_email(&self, email_lower: &str) -> Result<Option<Person>> {
+        let sql = format!("SELECT {PERSON_COLUMNS} FROM people WHERE LOWER(email) = ?1 AND active = 1");
+        self.db.prepare(sql).bind(&[email_lower.into()])?.first(None).await
     }
 
     pub async fn people(&self) -> Result<Vec<Person>> {
+        let sql = format!("SELECT {PERSON_COLUMNS} FROM people ORDER BY name");
+        self.db.prepare(sql).all().await?.results()
+    }
+
+    pub async fn active_people(&self) -> Result<Vec<Person>> {
+        let sql = format!("SELECT {PERSON_COLUMNS} FROM people WHERE active = 1 ORDER BY name");
+        self.db.prepare(sql).all().await?.results()
+    }
+
+    pub async fn all_people(&self) -> Result<Vec<Person>> {
+        let sql = format!("SELECT {PERSON_COLUMNS} FROM people ORDER BY active DESC, name ASC");
+        self.db.prepare(sql).all().await?.results()
+    }
+
+    pub async fn super_admin_person(&self) -> Result<Option<Person>> {
+        let sql = format!(
+            "SELECT {PERSON_COLUMNS} FROM people WHERE is_super_admin = 1 AND active = 1 ORDER BY name LIMIT 1"
+        );
+        self.db.prepare(sql).first(None).await
+    }
+
+    pub async fn count_active_super_admins(&self) -> Result<usize> {
+        let count: Option<f64> = self
+            .db
+            .prepare("SELECT COUNT(*) AS cnt FROM people WHERE is_super_admin = 1 AND active = 1")
+            .first(Some("cnt"))
+            .await?;
+        Ok(count.unwrap_or(0.0) as usize)
+    }
+
+    /// Active members of the CGs `cgl_id` leads on `today`, sorted by name.
+    pub async fn led_members(&self, cgl_id: &str, today: Date) -> Result<Vec<Person>> {
+        let sql = format!(
+            "SELECT DISTINCT {P_COLUMNS}
+               FROM cg_memberships l
+               JOIN cg_memberships m ON m.cg_id = l.cg_id AND m.kind = 'member'
+               JOIN people p ON p.id = m.person_id
+              WHERE l.person_id = ?1 AND l.kind = 'cgl'
+                AND l.from_date <= ?2 AND (l.to_date IS NULL OR l.to_date >= ?2)
+                AND m.from_date <= ?2 AND (m.to_date IS NULL OR m.to_date >= ?2)
+                AND p.active = 1
+                AND p.id <> ?1
+              ORDER BY p.name"
+        );
         self.db
-            .prepare("SELECT id, name, role FROM people ORDER BY name")
+            .prepare(sql)
+            .bind(&[cgl_id.into(), today.to_string().into()])?
             .all()
             .await?
             .results()
     }
 
-    /// Members of the CGs `cgl_id` leads on `today`, sorted by name.
-    pub async fn led_members(&self, cgl_id: &str, today: Date) -> Result<Vec<Person>> {
+    /// Everyone active who is a member of `member_id`'s current CG(s) today, including
+    /// `member_id`, sorted by name. Used only to work out the shared focus (design 007).
+    pub async fn cg_mates(&self, member_id: &str, today: Date) -> Result<Vec<Person>> {
+        let sql = format!(
+            "SELECT DISTINCT {P_COLUMNS}
+               FROM cg_memberships me
+               JOIN cg_memberships m ON m.cg_id = me.cg_id AND m.kind = 'member'
+               JOIN people p ON p.id = m.person_id
+              WHERE me.person_id = ?1 AND me.kind = 'member'
+                AND me.from_date <= ?2 AND (me.to_date IS NULL OR me.to_date >= ?2)
+                AND m.from_date <= ?2 AND (m.to_date IS NULL OR m.to_date >= ?2)
+                AND p.active = 1
+              ORDER BY p.name"
+        );
+        self.db
+            .prepare(sql)
+            .bind(&[member_id.into(), today.to_string().into()])?
+            .all()
+            .await?
+            .results()
+    }
+
+    /// The active CGL of `member_id`'s current CG, if any.
+    pub async fn cgl_of(&self, member_id: &str, today: Date) -> Result<Option<Person>> {
+        let sql = format!(
+            "SELECT {P_COLUMNS}
+               FROM cg_memberships m
+               JOIN cg_memberships l ON l.cg_id = m.cg_id AND l.kind = 'cgl'
+               JOIN people p ON p.id = l.person_id
+              WHERE m.person_id = ?1 AND m.kind = 'member'
+                AND m.from_date <= ?2 AND (m.to_date IS NULL OR m.to_date >= ?2)
+                AND l.from_date <= ?2 AND (l.to_date IS NULL OR l.to_date >= ?2)
+                AND p.active = 1
+              LIMIT 1"
+        );
+        self.db
+            .prepare(sql)
+            .bind(&[member_id.into(), today.to_string().into()])?
+            .first(None)
+            .await
+    }
+
+    /// All CGs sorted alphabetically by name.
+    pub async fn cgs(&self) -> Result<Vec<Cg>> {
+        self.db
+            .prepare("SELECT id, name FROM cgs ORDER BY name")
+            .all()
+            .await?
+            .results()
+    }
+
+    pub async fn cg(&self, cg_id: &str) -> Result<Option<Cg>> {
+        self.db
+            .prepare("SELECT id, name FROM cgs WHERE id = ?1")
+            .bind(&[cg_id.into()])?
+            .first(None)
+            .await
+    }
+
+    /// Active members of `cg_id` today, sorted by name.
+    pub async fn cg_members(&self, cg_id: &str, today: Date) -> Result<Vec<Person>> {
+        let sql = format!(
+            "SELECT DISTINCT {P_COLUMNS}
+               FROM cg_memberships m
+               JOIN people p ON p.id = m.person_id
+              WHERE m.cg_id = ?1 AND m.kind = 'member'
+                AND m.from_date <= ?2 AND (m.to_date IS NULL OR m.to_date >= ?2)
+                AND p.active = 1
+              ORDER BY p.name"
+        );
+        self.db
+            .prepare(sql)
+            .bind(&[cg_id.into(), today.to_string().into()])?
+            .all()
+            .await?
+            .results()
+    }
+
+    /// Active CGLs of `cg_id` today, sorted by name.
+    pub async fn cg_leaders(&self, cg_id: &str, today: Date) -> Result<Vec<Person>> {
+        let sql = format!(
+            "SELECT DISTINCT {P_COLUMNS}
+               FROM cg_memberships l
+               JOIN people p ON p.id = l.person_id
+              WHERE l.cg_id = ?1 AND l.kind = 'cgl'
+                AND l.from_date <= ?2 AND (l.to_date IS NULL OR l.to_date >= ?2)
+                AND p.active = 1
+              ORDER BY p.name"
+        );
+        self.db
+            .prepare(sql)
+            .bind(&[cg_id.into(), today.to_string().into()])?
+            .all()
+            .await?
+            .results()
+    }
+
+    /// CGs led by `cgl_id` today, sorted by name.
+    pub async fn cgs_led_by(&self, cgl_id: &str, today: Date) -> Result<Vec<Cg>> {
         self.db
             .prepare(
-                "SELECT DISTINCT p.id, p.name, p.role
+                "SELECT DISTINCT c.id, c.name
                    FROM cg_memberships l
-                   JOIN cg_memberships m ON m.cg_id = l.cg_id AND m.kind = 'member'
-                   JOIN people p ON p.id = m.person_id
+                   JOIN cgs c ON c.id = l.cg_id
                   WHERE l.person_id = ?1 AND l.kind = 'cgl'
                     AND l.from_date <= ?2 AND (l.to_date IS NULL OR l.to_date >= ?2)
-                    AND m.from_date <= ?2 AND (m.to_date IS NULL OR m.to_date >= ?2)
-                    AND p.id <> ?1
-                  ORDER BY p.name",
+                  ORDER BY c.name",
             )
             .bind(&[cgl_id.into(), today.to_string().into()])?
             .all()
@@ -103,43 +276,337 @@ impl Store {
             .results()
     }
 
-    /// Everyone who is a member of `member_id`'s current CG(s) today, including
-    /// `member_id`, sorted by name. Used only to work out the shared focus (design 007).
-    pub async fn cg_mates(&self, member_id: &str, today: Date) -> Result<Vec<Person>> {
-        self.db
+    /// Current memberships `(person_id, cg_id, kind)` on `today`.
+    pub async fn current_memberships(&self, today: Date) -> Result<Vec<(String, String, String)>> {
+        #[derive(Deserialize)]
+        struct Row {
+            person_id: String,
+            cg_id: String,
+            kind: String,
+        }
+        let rows: Vec<Row> = self
+            .db
             .prepare(
-                "SELECT DISTINCT p.id, p.name, p.role
-                   FROM cg_memberships me
-                   JOIN cg_memberships m ON m.cg_id = me.cg_id AND m.kind = 'member'
-                   JOIN people p ON p.id = m.person_id
-                  WHERE me.person_id = ?1 AND me.kind = 'member'
-                    AND me.from_date <= ?2 AND (me.to_date IS NULL OR me.to_date >= ?2)
-                    AND m.from_date <= ?2 AND (m.to_date IS NULL OR m.to_date >= ?2)
-                  ORDER BY p.name",
+                "SELECT person_id, cg_id, kind
+                   FROM cg_memberships
+                  WHERE from_date <= ?1 AND (to_date IS NULL OR to_date >= ?1)",
             )
-            .bind(&[member_id.into(), today.to_string().into()])?
+            .bind(&[today.to_string().into()])?
             .all()
             .await?
-            .results()
+            .results()?;
+        Ok(rows.into_iter().map(|r| (r.person_id, r.cg_id, r.kind)).collect())
     }
 
-    /// The CGL of `member_id`'s current CG, if any.
-    pub async fn cgl_of(&self, member_id: &str, today: Date) -> Result<Option<Person>> {
+    // ------------------------------------------------------------ auth & sessions
+
+    pub async fn count_recent_login_requests(&self, key_hash: &str, since_ms: i64) -> Result<usize> {
+        let count: Option<f64> = self
+            .db
+            .prepare("SELECT COUNT(*) AS cnt FROM login_requests WHERE key_hash = ?1 AND created_at >= ?2")
+            .bind(&[key_hash.into(), JsValue::from(since_ms as f64)])?
+            .first(Some("cnt"))
+            .await?;
+        Ok(count.unwrap_or(0.0) as usize)
+    }
+
+    pub async fn record_login_request(&self, key_hash: &str, now_ms: i64) -> Result<()> {
+        self.db
+            .prepare("INSERT INTO login_requests (key_hash, created_at) VALUES (?1, ?2)")
+            .bind(&[key_hash.into(), JsValue::from(now_ms as f64)])?
+            .run()
+            .await?;
+        Ok(())
+    }
+
+    pub async fn create_magic_link(
+        &self,
+        token_hash: &str,
+        person_id: &str,
+        email: &str,
+        now_ms: i64,
+        expires_ms: i64,
+        ip: Option<&str>,
+    ) -> Result<()> {
+        let ip_val = ip.map_or(JsValue::NULL, JsValue::from);
         self.db
             .prepare(
-                "SELECT p.id, p.name, p.role
-                   FROM cg_memberships m
-                   JOIN cg_memberships l ON l.cg_id = m.cg_id AND l.kind = 'cgl'
-                   JOIN people p ON p.id = l.person_id
-                  WHERE m.person_id = ?1 AND m.kind = 'member'
-                    AND m.from_date <= ?2 AND (m.to_date IS NULL OR m.to_date >= ?2)
-                    AND l.from_date <= ?2 AND (l.to_date IS NULL OR l.to_date >= ?2)
-                  LIMIT 1",
+                "INSERT INTO magic_links (token_hash, person_id, email, created_at, expires_at, request_ip)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             )
-            .bind(&[member_id.into(), today.to_string().into()])?
+            .bind(&[
+                token_hash.into(),
+                person_id.into(),
+                email.into(),
+                JsValue::from(now_ms as f64),
+                JsValue::from(expires_ms as f64),
+                ip_val,
+            ])?
+            .run()
+            .await?;
+        Ok(())
+    }
+
+    pub async fn peek_valid_magic_link(&self, token_hash: &str, now_ms: i64) -> Result<Option<Person>> {
+        let sql = format!(
+            "SELECT {P_COLUMNS}
+               FROM magic_links m
+               JOIN people p ON p.id = m.person_id
+              WHERE m.token_hash = ?1
+                AND m.used_at IS NULL
+                AND m.expires_at >= ?2
+                AND p.active = 1"
+        );
+        self.db
+            .prepare(sql)
+            .bind(&[token_hash.into(), JsValue::from(now_ms as f64)])?
             .first(None)
             .await
     }
+
+    pub async fn consume_magic_link(&self, token_hash: &str, now_ms: i64) -> Result<Option<Person>> {
+        let res = self
+            .db
+            .prepare(
+                "UPDATE magic_links
+                    SET used_at = ?1
+                  WHERE token_hash = ?2
+                    AND used_at IS NULL
+                    AND expires_at >= ?1
+                    AND EXISTS (SELECT 1 FROM people p WHERE p.id = magic_links.person_id AND p.active = 1)",
+            )
+            .bind(&[JsValue::from(now_ms as f64), token_hash.into()])?
+            .run()
+            .await?;
+        let changes = res.meta()?.and_then(|m| m.changes).unwrap_or(0);
+        if changes == 0 {
+            return Ok(None);
+        }
+        let sql = format!(
+            "SELECT {P_COLUMNS}
+               FROM magic_links m
+               JOIN people p ON p.id = m.person_id
+              WHERE m.token_hash = ?1 AND p.active = 1"
+        );
+        self.db.prepare(sql).bind(&[token_hash.into()])?.first(None).await
+    }
+
+    pub async fn create_session(&self, token_hash: &str, person_id: &str, now_ms: i64, expires_ms: i64) -> Result<()> {
+        self.db
+            .prepare(
+                "INSERT INTO sessions (token_hash, person_id, created_at, expires_at)
+                 VALUES (?1, ?2, ?3, ?4)",
+            )
+            .bind(&[
+                token_hash.into(),
+                person_id.into(),
+                JsValue::from(now_ms as f64),
+                JsValue::from(expires_ms as f64),
+            ])?
+            .run()
+            .await?;
+        Ok(())
+    }
+
+    pub async fn session_person(&self, token_hash: &str, now_ms: i64) -> Result<Option<Person>> {
+        let sql = format!(
+            "SELECT {P_COLUMNS}
+               FROM sessions s
+               JOIN people p ON p.id = s.person_id
+              WHERE s.token_hash = ?1
+                AND s.revoked_at IS NULL
+                AND s.expires_at >= ?2
+                AND p.active = 1"
+        );
+        self.db
+            .prepare(sql)
+            .bind(&[token_hash.into(), JsValue::from(now_ms as f64)])?
+            .first(None)
+            .await
+    }
+
+    pub async fn revoke_session(&self, token_hash: &str, now_ms: i64) -> Result<()> {
+        self.db
+            .prepare("UPDATE sessions SET revoked_at = ?1 WHERE token_hash = ?2 AND revoked_at IS NULL")
+            .bind(&[JsValue::from(now_ms as f64), token_hash.into()])?
+            .run()
+            .await?;
+        Ok(())
+    }
+
+    pub async fn revoke_all_sessions(&self, person_id: &str, now_ms: i64) -> Result<()> {
+        self.db
+            .prepare("UPDATE sessions SET revoked_at = ?1 WHERE person_id = ?2 AND revoked_at IS NULL")
+            .bind(&[JsValue::from(now_ms as f64), person_id.into()])?
+            .run()
+            .await?;
+        Ok(())
+    }
+
+    pub async fn mark_seen_guide(&self, person_id: &str, now_ms: i64) -> Result<()> {
+        self.db
+            .prepare("UPDATE people SET seen_guide_at = COALESCE(seen_guide_at, ?1) WHERE id = ?2")
+            .bind(&[JsValue::from(now_ms as f64), person_id.into()])?
+            .run()
+            .await?;
+        Ok(())
+    }
+
+    // ------------------------------------------------------------ admin & CG management
+
+    async fn audit(
+        &self,
+        actor_id: &str,
+        action: &str,
+        target_id: &str,
+        detail: Option<&str>,
+        now_ms: i64,
+    ) -> Result<()> {
+        let audit_id = uuid::Uuid::new_v4().to_string();
+        self.db
+            .prepare(
+                "INSERT INTO admin_audit_log (id, actor_id, action, target_id, detail, recorded_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            )
+            .bind(&[
+                audit_id.into(),
+                actor_id.into(),
+                action.into(),
+                target_id.into(),
+                detail.map_or(JsValue::NULL, JsValue::from),
+                JsValue::from(now_ms as f64),
+            ])?
+            .run()
+            .await?;
+        Ok(())
+    }
+
+    pub async fn create_cg(&self, id: &str, name: &str, actor_id: &str, now_ms: i64) -> Result<()> {
+        self.db
+            .prepare("INSERT INTO cgs (id, name) VALUES (?1, ?2)")
+            .bind(&[id.into(), name.into()])?
+            .run()
+            .await?;
+        self.audit(actor_id, "create_cg", id, Some(name), now_ms).await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn create_person(
+        &self,
+        id: &str,
+        name: &str,
+        email: Option<&str>,
+        role: &str,
+        cg_id: Option<&str>,
+        today: Date,
+        actor_id: &str,
+        now_ms: i64,
+    ) -> Result<()> {
+        let (db_role, is_super_admin) = match role {
+            "super_admin" => ("cgl", 1),
+            "cgl" => ("cgl", 0),
+            _ => ("member", 0),
+        };
+        self.db
+            .prepare(
+                "INSERT INTO people (id, name, email, role, active, is_super_admin) VALUES (?1, ?2, ?3, ?4, 1, ?5)",
+            )
+            .bind(&[
+                id.into(),
+                name.into(),
+                email.map_or(JsValue::NULL, JsValue::from),
+                db_role.into(),
+                JsValue::from(is_super_admin),
+            ])?
+            .run()
+            .await?;
+        if let Some(cg) = cg_id {
+            let kind = if role == "cgl" { "cgl" } else { "member" };
+            self.db
+                .prepare("INSERT INTO cg_memberships (person_id, cg_id, kind, from_date) VALUES (?1, ?2, ?3, ?4)")
+                .bind(&[id.into(), cg.into(), kind.into(), today.to_string().into()])?
+                .run()
+                .await?;
+        }
+        let detail = format!("role={role}; cg={}", cg_id.unwrap_or("none"));
+        self.audit(actor_id, "create_person", id, Some(&detail), now_ms).await
+    }
+
+    pub async fn update_person(
+        &self,
+        id: &str,
+        name: &str,
+        email: Option<&str>,
+        role: &str,
+        actor_id: &str,
+        now_ms: i64,
+    ) -> Result<()> {
+        let (db_role, is_super_admin) = match role {
+            "super_admin" => ("cgl", 1),
+            "cgl" => ("cgl", 0),
+            _ => ("member", 0),
+        };
+        self.db
+            .prepare("UPDATE people SET name = ?1, email = ?2, role = ?3, is_super_admin = ?4 WHERE id = ?5")
+            .bind(&[
+                name.into(),
+                email.map_or(JsValue::NULL, JsValue::from),
+                db_role.into(),
+                JsValue::from(is_super_admin),
+                id.into(),
+            ])?
+            .run()
+            .await?;
+        self.audit(actor_id, "update_person", id, Some(&format!("role={role}")), now_ms)
+            .await
+    }
+
+    pub async fn assign_cg(
+        &self,
+        person_id: &str,
+        cg_id: Option<&str>,
+        kind: &str,
+        today: Date,
+        actor_id: &str,
+        now_ms: i64,
+    ) -> Result<()> {
+        let yesterday = today - Duration::days(1);
+        self.db
+            .prepare(
+                "UPDATE cg_memberships
+                    SET to_date = ?1
+                  WHERE person_id = ?2
+                    AND (to_date IS NULL OR to_date >= ?3)",
+            )
+            .bind(&[yesterday.to_string().into(), person_id.into(), today.to_string().into()])?
+            .run()
+            .await?;
+        if let Some(cg) = cg_id {
+            self.db
+                .prepare("INSERT INTO cg_memberships (person_id, cg_id, kind, from_date) VALUES (?1, ?2, ?3, ?4)")
+                .bind(&[person_id.into(), cg.into(), kind.into(), today.to_string().into()])?
+                .run()
+                .await?;
+        }
+        let detail = format!("cg={}; kind={kind}", cg_id.unwrap_or("none"));
+        self.audit(actor_id, "assign_cg", person_id, Some(&detail), now_ms)
+            .await
+    }
+
+    pub async fn set_person_active(&self, person_id: &str, active: bool, actor_id: &str, now_ms: i64) -> Result<()> {
+        self.db
+            .prepare("UPDATE people SET active = ?1 WHERE id = ?2")
+            .bind(&[JsValue::from(if active { 1 } else { 0 }), person_id.into()])?
+            .run()
+            .await?;
+        if !active {
+            self.revoke_all_sessions(person_id, now_ms).await?;
+        }
+        let action = if active { "activate_person" } else { "deactivate_person" };
+        self.audit(actor_id, action, person_id, None, now_ms).await
+    }
+
+    // ------------------------------------------------------------ journey & events
 
     /// `joined_on` for several members in one query: (member id, first join day).
     pub async fn joined_on_many(&self, member_ids: &[&str]) -> Result<Vec<(String, Date)>> {

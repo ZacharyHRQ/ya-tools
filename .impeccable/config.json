@@ -18,6 +18,15 @@
         ],
         "createdAt": "2026-12-12T14:58:38.177Z",
         "reason": "Claude: throwaway git-ignored demo page used only to try the annotation overlay; not app UI"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "tests/ui/playwright-report/trace/workbench.qi5fVBrO.css"
+        ],
+        "createdAt": "2026-12-12T20:52:34.453Z",
+        "reason": "Claude: Playwright's generated HTML report (vendor CSS, git-ignored in tests/ui/.gitignore), not app UI"
       }
     ]
   }

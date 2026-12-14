@@ -1,8 +1,10 @@
 # Discipleship Journey Tracker
 
 A discipleship tool for Young Adults (YA) that lays the foundation for them to
-graduate to BA. Members track growth across 9 categories tied to the Brighton
-Journey; Cell Group Leaders (CGLs) verify milestones and see group insights.
+graduate to BA. Members track growth across 10 categories tied to the Brighton
+Journey; Cell Group Leaders (CGLs) verify members' milestones and see group insights;
+and the Zone Leader / Super Admin (Huiting) oversees the YA zone, verifies CGLs,
+and manages accounts and CGs.
 
 **This app is a tool for discipleship, not a competition or a measure of faith.**
 Every feature, label, and chart must respect that (see `pastoral-tone` skill).

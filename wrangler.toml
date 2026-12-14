@@ -1,7 +1,7 @@
-# Design 004. Two environments:
-#   default (production): no database and no person picker, so every page says
-#     "sign-in is not ready yet" until login (intent 001) exists.
-#   dev: sample data only, with the development person picker turned on.
+# Two environments:
+#   default (production): magic-link email sign-in via Cloudflare Email Routing (send_email).
+#     Configure [[d1_databases]] and [[send_email]] with your verified sender before deploying.
+#   dev: sample data only, with the development person picker turned on alongside /login.
 name = "brighton-journey"
 main = "crates/web/build/worker/shim.mjs"
 compatibility_date = "2026-10-01"
@@ -11,6 +11,18 @@ command = "cd crates/web && worker-build --release"
 
 [vars]
 CHURCH_UTC_OFFSET_HOURS = "8" # assumed UTC+8; "today" and displayed dates use it
+EMAIL_FROM = "noreply@brighton-journey.example" # set to your verified Cloudflare Email Routing address
+# APP_ORIGIN = "https://your-production-domain.example"
+
+# Production D1 database & Email Routing binding (fill in database_id and allowed_destination_addresses as needed):
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "brighton-journey"
+# database_id = "REPLACE_WITH_PRODUCTION_D1_ID"
+# migrations_dir = "migrations"
+#
+# [[send_email]]
+# name = "EMAIL"
 
 [observability]
 enabled = true
@@ -22,6 +34,7 @@ name = "brighton-journey-dev"
 [env.dev.vars]
 DEV_ACTOR_PICKER = "on"
 CHURCH_UTC_OFFSET_HOURS = "8"
+EMAIL_FROM = "noreply@brighton-journey.example"
 
 [env.dev.observability]
 enabled = true
@@ -32,3 +45,6 @@ binding = "DB"
 database_name = "brighton-journey-dev"
 database_id = "e65baf99-c108-43c8-9714-2fd84be8ba48"
 migrations_dir = "migrations"
+
+[[env.dev.send_email]]
+name = "EMAIL"

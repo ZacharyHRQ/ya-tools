@@ -16,7 +16,7 @@ code + tests → PR
 
 | # | Intent | Status | Depends on |
 |---|---|---|---|
-| 001 | Auth & roles — email sign-in; Admin-only accounts; privacy enforced | deferred to next pass (email sign-in + Admin-only agreed 2026-11-27) | — |
+| 001 | Auth & roles — magic-link email sign-in (`send_email`); Super Admin + CGL own-CG accounts; privacy enforced | building (accepted 2026-12-13) | — |
 | 002 | Encode the Brighton Journey as data + scoring module | done in `journey-core` + `catalogue.toml` (Q1–Q12 resolved 2026-11-27) | domain doc |
 | 003 | Profile & disclaimer gate | not started (deferred with 001) | 001 |
 | 004 | Activity log, Giving + CGL confirmation queue (merged with 005) | building (deployed to dev) | 001 (stubbed), 002 |
@@ -31,8 +31,8 @@ code + tests → PR
 | 013 | CG trend over time (CGL only, no individuals; rolling 6-month window) | building (deployed to dev; pastor still to answer Q7) | 008 |
 | 015 | Library: milestone stages, memory verses, books to read (Library tab replaces Quiz) | building (design `015-library-and-per-year.md` accepted, plan approved 2026-11-30) | 002 |
 | 016 | Per-year counting for Giving, Prayer and Equipping (calendar year; Giving averages band values) | building (with 015; plan in `work/015-milestone-library/plan.md`) | 002, 015 |
-| 017 | Zone leader role: sees every YA CG, verifies CGLs, manages accounts (absorbs 010), corrections *(contradicts brief: no views above CGL)* | intent: draft (scope answered 2026-12-04; needs pastor sign-off on anchor changes) | 001 |
-| 018 | Home page: log first, lead with progress; insights only when meaningful; one name for "not started" *(changes domain §5 insights rule)* | intent: draft (2026-12-05, from UX walk-through) | 007, 009 |
+| 017 | Zone leader / Super Admin role (Huiting): sees every YA CG (one at a time), verifies CGLs, manages accounts & CGs (absorbs 010) | building (accepted 2026-12-13; anchor docs updated) | 001 |
+| 018 | Home page & modern engagement UX: action-first home, insights threshold (`>= 3`), daily verse, private rhythm & badges, 30-day engagement rate | building (accepted 2026-12-13; anchor docs updated) | 007, 009 |
 
 Status values: `intent: draft` → `intent: accepted` → `spec: draft` →
 `spec: accepted` → `plan: approved` → `building` → `in review` → `done`.

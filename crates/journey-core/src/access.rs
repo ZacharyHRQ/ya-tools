@@ -7,6 +7,7 @@ use crate::events::{Item, ItemState};
 pub enum Role {
     Member,
     Cgl,
+    SuperAdmin,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,8 +44,9 @@ pub fn can(
     catalogue: &Catalogue,
 ) -> bool {
     let own = actor.person_id == subject_id;
-    // CGL powers need both the role and a current lead of this member.
-    let leads = !own && actor.role == Role::Cgl && scope.leads.iter().any(|m| m == subject_id);
+    // CGL & SuperAdmin powers need both the role and a current lead/zone scope for this person.
+    let leads =
+        !own && matches!(actor.role, Role::Cgl | Role::SuperAdmin) && scope.leads.iter().any(|m| m == subject_id);
     if !own && !leads {
         return false;
     }
@@ -56,5 +58,25 @@ pub fn can(
         Action::Withdraw => own && on_item(&|i| entered_it(i) && i.state.is_waiting()),
         Action::Void => on_item(&|i| i.state == ItemState::Counts && (leads || entered_it(i))),
         Action::Confirm | Action::Chat => leads && on_item(&|i| i.state.is_waiting()),
+    }
+}
+
+/// Whether `actor` can manage the whole zone (create CGs, manage all accounts/roles, inspect CGs).
+pub fn can_manage_zone(actor: &Actor) -> bool {
+    actor.role == Role::SuperAdmin
+}
+
+/// Whether `actor` can add/deactivate members in a CG (`leads_cg` must be true for CGLs).
+pub fn can_manage_cg_members(actor: &Actor, leads_cg: bool) -> bool {
+    actor.role == Role::SuperAdmin || (actor.role == Role::Cgl && leads_cg)
+}
+
+/// Whether `actor` may confirm waiting items belonging to `subject_role`.
+/// CGLs confirm members they lead; SuperAdmin verifies CGLs (and can cover members in scope).
+pub fn can_confirm_subject(actor: &Actor, subject_role: Role, in_scope: bool) -> bool {
+    match actor.role {
+        Role::Member => false,
+        Role::Cgl => in_scope && subject_role == Role::Member,
+        Role::SuperAdmin => in_scope,
     }
 }

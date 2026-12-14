@@ -184,18 +184,29 @@ r=$(post joanna /log for=joanna type=pnp "date=2019-06-02" "request_key=k$RANDOM
 [[ "$r" == 303* ]] || fail "a 2019 PnP should be accepted now that cycles are dropped: $r"
 ok "all categories accept earlier dates"
 
-# Design 007 + 008: overall stage, shared focus, CG by category, and expanded direct logging
+# Design 007 + 008 + 018: overall stage, modern home order, engagement, and CG by category
 page=$(get daniel /)
 expect_contains "$page" "Overall stage" "member sees an overall stage"
-expect_contains "$page" "of 4" "overall stage shows current stage badge"
-expect_contains "$page" "categories at Stage" "overall stage shows category progress"
+expect_contains "$page" "Start every category to reach Stage 1" "overall stage uses growth wording before Stage 1"
+expect_contains "$page" "categories at Stage 1" "overall stage shows category progress"
+expect_contains "$page" "Where you’re growing" "action-first home highlights active growth"
+expect_contains "$page" "Today’s verse" "home offers daily verse recall"
+expect_contains "$page" "Your rhythm" "home shows private personal rhythm"
 expect_contains "$page" "Becoming a Multiplying Disciple" "the overall stage shows all four stages"
 grep -qE 'href="/log\?for=daniel(&amp;|&#38;|&#x26;|&)type=gospel(&amp;|&#38;|&#x26;|&)from=journey"' <<<"$page" || fail "expanded summary links directly to Growing in Word log form"
 expect_contains "$page" "Read a gospel" "expanded summary shows category log button"
-expect_contains "$(get grace /members)" "Overall:" "CGL sees each member's overall stage"
-expect_contains "$(get grace /members)" "Your CG by category" "CGL sees the CG by category"
+caleb_page=$(get caleb /)
+expect_missing "$caleb_page" "Stage 0 of 4" "new member does not see a zero-stage headline"
+expect_missing "$caleb_page" 'class="radarchart"' "radar stays hidden until 3 shared categories start"
+expect_contains "$caleb_page" "First steps ahead" "new member sees inviting first steps"
+priya_page=$(get priya /)
+expect_missing "$priya_page" 'class="radarchart"' "member with <3 started categories sees no empty radar"
+members_page=$(get grace /members)
+expect_contains "$members_page" "Overall:" "CGL sees each member's overall stage"
+expect_contains "$members_page" "Your CG by category" "CGL sees the CG by category"
+expect_contains "$members_page" "Past 30 days" "CGL sees 30-day CG engagement rate"
 [[ "$(status daniel /members)" == "404" ]] || fail "members must not see the CG by category"
-ok "overall stage, direct summary logging, and CG by category checks pass"
+ok "overall stage, modern action-first home, engagement rate, and CG by category checks pass"
 
 # Design 011: reflections shared with the CG
 shared="Shared thought $RANDOM"
@@ -231,7 +242,9 @@ expect_contains "$(get daniel /)" 'class="radarchart"' "member sees radar chart"
 expect_contains "$(get daniel /)" "Journey snapshot" "member sees Journey snapshot"
 cgl_daniel=$(get grace /members/daniel)
 expect_contains "$cgl_daniel" 'class="radarchart"' "CGL sees member radar chart"
-expect_missing "$cgl_daniel" "Giving" "CGL member radar and view exclude private Giving"
+expect_missing "$cgl_daniel" ">Giving<" "CGL member view excludes Giving card"
+expect_missing "$cgl_daniel" "Giving ·" "CGL member radar excludes Giving spoke"
+expect_missing "$cgl_daniel" "5–7% of income" "CGL member view excludes Giving value"
 ok "per-member radar shown and keeps Giving private"
 
 # Verse quiz tab
@@ -270,5 +283,60 @@ expect_contains "$prayer" "$(date +%Y) · this year" "this year is marked"
 expect_missing "$(get daniel /areas/word?for=daniel)" "By year" "all-time areas have no year list"
 expect_contains "$(get daniel /)" "This year" "per-year cards say which year they count"
 ok "per-year areas: by-year list and this-year cards"
+
+# Intent 001: magic-link authentication (anti-enumeration, GET safe, single-use, session + logout)
+sent=$(curl -sS -X POST --data-urlencode "email=daniel@brighton.example" "$BASE/login")
+expect_contains "$sent" "Check your inbox" "login shows generic inbox confirmation"
+verify_path=$(grep -o '/auth/verify?token=[a-f0-9]*' <<<"$sent" | head -1 || true)
+[[ -n "$verify_path" ]] || fail "dev login should show preview magic link"
+token="${verify_path#*=}"
+expect_contains "$(curl -sS "$BASE$verify_path")" "Complete sign-in" "GET verify shows confirmation form"
+expect_contains "$(curl -sS "$BASE$verify_path")" "Complete sign-in" "second GET verify does not consume token"
+cookie_jar=$(mktemp)
+trap 'rm -f "$cookie_jar"' EXIT
+res=$(curl -sS -c "$cookie_jar" -o /dev/null -w '%{http_code}' -X POST --data-urlencode "token=$token" "$BASE/auth/verify")
+[[ "$res" == "303" ]] || fail "POST verify should issue 303 session redirect: $res"
+curl -sS -b "$cookie_jar" -c "$cookie_jar" -o /dev/null "$BASE/guide/start"
+session_home=$(curl -sS -b "$cookie_jar" "$BASE/")
+expect_contains "$session_home" "Hi Daniel" "session cookie signs in as Daniel"
+expect_contains "$session_home" "Sign out" "session bar renders Sign out button"
+expect_contains "$(curl -sS -X POST --data-urlencode "token=$token" "$BASE/auth/verify")" "no longer valid" "replaying magic link token fails"
+curl -sS -b "$cookie_jar" -c "$cookie_jar" -o /dev/null -X POST "$BASE/logout"
+[[ "$(curl -sS -b "$cookie_jar" -o /dev/null -w '%{http_code}' "$BASE/")" == "303" ]] || fail "revoked session redirects away"
+unknown=$(curl -sS -X POST --data-urlencode "email=nobody@brighton.example" "$BASE/login")
+expect_contains "$unknown" "Check your inbox" "unknown email gives same generic page"
+expect_missing "$unknown" "/auth/verify?token=" "unknown email gets no verify link"
+ok "magic-link login: anti-enumeration, GET scanner safety, single-use, session & logout"
+
+# Intent 017: Super Admin / Zone Leader (Huiting)
+zhome=$(get huiting /)
+expect_contains "$zhome" "Past 30 days across the zone" "Huiting sees zone engagement"
+expect_contains "$zhome" "CG Hope" "Huiting sees CG Hope"
+expect_contains "$zhome" "CG Joy" "Huiting sees CG Joy"
+expect_contains "$zhome" "Psalm 119:105" "Huiting sees Grace's waiting verse in To confirm"
+grace_verse_id=$(item_id "$zhome" "Psalm 119:105" confirm || true)
+[[ -n "$grace_verse_id" ]] || fail "Huiting could not find confirm button for Grace's verse"
+r=$(post huiting "/items/$grace_verse_id/confirm" back=/)
+[[ "$r" == 303*"m=confirmed" ]] || fail "Huiting confirm Grace's verse: $r"
+expect_contains "$(get grace /areas/word?for=grace)" "confirmed with Huiting" "Grace sees Huiting confirmed her verse"
+expect_contains "$(get huiting /zone/cgs/joy)" "Hannah Lim" "Huiting views CG Joy"
+expect_contains "$(get huiting /members/hannah)" "Hannah Lim" "Huiting views Hannah's journey"
+[[ "$(status huiting /areas/giving?for=daniel)" == "404" ]] || fail "Huiting must not read Giving"
+expect_missing "$(get huiting /members/daniel)" ">Giving<" "Huiting sees no Giving card"
+[[ "$(status daniel /admin)" == "404" ]] || fail "member denied /admin"
+[[ "$(status grace /admin)" == "404" ]] || fail "CGL denied /admin"
+[[ "$(status grace /zone/cgs/joy)" == "404" ]] || fail "CGL denied /zone/cgs/*"
+[[ "$(status grace /members/hannah)" == "404" ]] || fail "CGL denied cross-CG member"
+[[ "$(status huiting /cg)" == "404" ]] || fail "Super Admin has no Our CG feed"
+r=$(post huiting /admin/cgs "name=CG Peace")
+[[ "$r" == 303*"m=cg-created" ]] || fail "Huiting creates CG: $r"
+r=$(post huiting /admin/people "name=Sarah Smoke" "email=sarah.smoke@brighton.example" "role=member" "cg_id=cg-peace")
+[[ "$r" == 303*"m=person-added" ]] || fail "Huiting adds person: $r"
+expect_contains "$(get huiting /admin)" "Sarah Smoke" "new person appears in Admin"
+r=$(post huiting /admin/people/sarah-smoke/status "active=0")
+[[ "$r" == 303*"m=deactivated" ]] || fail "Huiting deactivates person: $r"
+deact_sent=$(curl -sS -X POST --data-urlencode "email=sarah.smoke@brighton.example" "$BASE/login")
+expect_missing "$deact_sent" "/auth/verify?token=" "deactivated person cannot receive magic link"
+ok "Super Admin: zone view, CGL verification, privacy boundaries, and admin CRUD"
 
 echo "all $PASS checks passed"

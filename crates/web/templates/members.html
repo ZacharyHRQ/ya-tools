@@ -2,6 +2,18 @@
 {% block content %}
 <div class="page-head"><h1>Members</h1><a class="btn small ghost" href="/guide"><span class="ic" aria-hidden="true">{{ crate::views::icons::GUIDE|safe }}</span>Guide</a></div>
 <p class="sub">Sorted by name. “Last updated” is the last time anything was logged.</p>
+
+{% if let Some(eng) = engagement %}
+<section class="engage-card" aria-label="CG engagement">
+  <div class="engage-head"><h2>Past 30 days</h2><span class="engage-pct">{{ eng.rate_30d_pct }}%</span></div>
+  <div class="engage-bar" role="img" aria-label="{{ eng.active_30d }} of {{ eng.total_members }} active in the past 30 days"><div class="engage-fill" style="width: {{ eng.rate_30d_pct }}%;"></div></div>
+  <div class="meta">{{ eng.active_30d }} of {{ eng.total_members }} members active · {{ eng.active_7d }} in last 7 days · {{ eng.entries_30d }} entries</div>
+  {% if !eng.quiet_names.is_empty() %}
+  <div class="quiet-list">Might appreciate a check-in: {{ eng.quiet_names|join(", ") }}</div>
+  {% endif %}
+</section>
+{% endif %}
+
 {% if members.is_empty() %}
 <div class="empty"><span class="ic" aria-hidden="true">{{ crate::views::icons::MEMBERS|safe }}</span><h2>No members yet</h2><p>Members show up here once they’re added to your CG.</p></div>
 {% endif %}
@@ -10,6 +22,43 @@
 <a class="card" href="{{ m.href }}"><div class="card-h"><span class="name">{{ m.name }}</span><span class="muted" aria-hidden="true">›</span></div><div class="meta">{% if !m.overall.is_empty() %}{{ m.overall }} · {% endif %}{{ m.last_updated }}</div></a>
 {% endfor %}
 </div>
+
+{% if !cgs.is_empty() %}
+<details class="card">
+  <summary>Manage CG members</summary>
+  <div class="admin-panel" style="margin-top: var(--s3);">
+    <form method="post" action="/members/add">
+      <label for="add-name">Add a member to your CG</label>
+      <input id="add-name" name="name" required maxlength="100" placeholder="Full name">
+      <label for="add-email">Email (for magic-link sign-in)</label>
+      <input id="add-email" name="email" type="email" required maxlength="254" placeholder="member@example.com">
+      {% if cgs.len() > 1 %}
+      <label for="add-cg">Cell group</label>
+      <select id="add-cg" name="cg_id">
+        {% for (id, name) in cgs %}<option value="{{ id }}">{{ name }}</option>{% endfor %}
+      </select>
+      {% else %}
+      <input type="hidden" name="cg_id" value="{{ cgs[0].0 }}">
+      {% endif %}
+      <button class="btn small form-submit">Add member</button>
+    </form>
+    {% if !members.is_empty() %}
+    <div style="margin-top: var(--s4); padding-top: var(--s3); border-top: 1px solid var(--line);">
+      <div class="meta" style="margin-bottom: var(--s2);">Mark a member inactive (keeps their history safely):</div>
+      {% for m in members %}
+      {% if m.can_deactivate %}
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:var(--s2);padding:var(--s1) 0;">
+        <span style="font-size:14px;">{{ m.name }}</span>
+        <form method="post" action="/members/{{ m.id }}/deactivate" class="inline"><button class="linkbtn danger">Mark inactive</button></form>
+      </div>
+      {% endif %}
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</details>
+{% endif %}
+
 {% if !areas.is_empty() %}
 <h2 class="group-h">Your CG by category</h2>
 <p class="sub">Who’s where in each category, so you can see who might value a check-in. Only you see this; members never see each other’s progress.</p>

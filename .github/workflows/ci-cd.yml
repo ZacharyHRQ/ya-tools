@@ -1,0 +1,202 @@
+name: CI & CD
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Cloudflare environment to deploy
+        required: true
+        default: dev
+        type: choice
+        options:
+          - dev
+          - production
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CI: "1"
+  WRANGLER_HIDE_BANNER: "true"
+
+jobs:
+  rust:
+    name: Rust fmt, clippy & unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@1.91
+        with:
+          targets: wasm32-unknown-unknown
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Run clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run journey-core unit tests
+        run: cargo test -p journey-core
+
+  e2e:
+    name: Wasm build, D1 upgrade, smoke & Playwright
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/ui/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@1.91
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Cache worker-build
+        id: worker-build-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/worker-build
+          key: worker-build-0.8.7-${{ runner.os }}
+
+      - name: Install worker-build
+        if: steps.worker-build-cache.outputs.cache-hit != 'true'
+        run: cargo install worker-build --version 0.8.7 --locked
+
+      - name: Install Wrangler CLI
+        run: npm install -g wrangler@4
+
+      - name: Build Wasm Worker
+        run: cd crates/web && worker-build --release
+
+      - name: Verify populated D1 upgrade (0001-0003 -> 0004)
+        run: |
+          set -euo pipefail
+          TMP=/tmp/ci-d1-upgrade
+          rm -rf "$TMP"
+          mkdir -p "$TMP/migs"
+          cp migrations/0001_init.sql migrations/0002_reflection_shares.sql migrations/0003_goal_events.sql "$TMP/migs/"
+          cat > "$TMP/wrangler.toml" <<EOF
+          name = "brighton-journey"
+          compatibility_date = "2026-10-01"
+          [[env.dev.d1_databases]]
+          binding = "DB"
+          database_name = "brighton-journey-dev"
+          database_id = "e65baf99-c108-43c8-9714-2fd84be8ba48"
+          migrations_dir = "$TMP/migs"
+          EOF
+          wrangler -c "$TMP/wrangler.toml" d1 migrations apply brighton-journey-dev --local --env dev --persist-to "$TMP/db" >/dev/null
+          wrangler -c "$TMP/wrangler.toml" d1 execute brighton-journey-dev --local --env dev --persist-to "$TMP/db" --command "
+          INSERT INTO cgs (id, name) VALUES ('hope', 'CG Hope');
+          INSERT INTO people (id, name, role) VALUES ('grace', 'Grace Tan', 'cgl'), ('daniel', 'Daniel Lim', 'member');
+          INSERT INTO cg_memberships (person_id, cg_id, kind, from_date) VALUES ('grace', 'hope', 'cgl', '2026-01-01'), ('daniel', 'hope', 'member', '2026-01-01');
+          INSERT INTO events (id, item_id, kind, subject_id, actor_id, source, activity_type, value, occurred_on, recorded_at, requires_confirmation, note) VALUES ('e1', 'e1', 'submitted', 'daniel', 'daniel', 'member', 'pnp', NULL, '2026-10-01', 1790899200000, 0, 'hi');
+          INSERT INTO reflection_shares (item_id, subject_id, recorded_at) VALUES ('e1', 'daniel', 1790899200000);
+          INSERT INTO goal_events (id, goal_id, member_id, kind, horizon, period, text, recorded_at) VALUES ('g1', 'g1', 'daniel', 'set', 'month', '2026-12', 'Read Acts', 1790899200000);
+          " >/dev/null
+          cp migrations/0004_auth_and_superadmin.sql "$TMP/migs/"
+          wrangler -c "$TMP/wrangler.toml" d1 migrations apply brighton-journey-dev --local --env dev --persist-to "$TMP/db"
+          wrangler -c "$TMP/wrangler.toml" d1 execute brighton-journey-dev --local --env dev --persist-to "$TMP/db" --command "SELECT COUNT(*) FROM people; SELECT COUNT(*) FROM events;"
+          rm -rf "$TMP"
+
+      - name: Run smoke tests
+        run: |
+          set -euo pipefail
+          STATE=/tmp/ci-smoke-state
+          rm -rf "$STATE"
+          wrangler d1 migrations apply brighton-journey-dev --local --env dev --persist-to "$STATE" >/dev/null
+          wrangler d1 execute brighton-journey-dev --local --env dev --persist-to "$STATE" --file seeds/dev.sql >/dev/null
+          wrangler dev --local --env dev --persist-to "$STATE" --port 8788 >/tmp/ci-smoke-dev.log 2>&1 &
+          PID=$!
+          trap 'kill $PID 2>/dev/null || true; rm -rf "$STATE"' EXIT
+          for i in $(seq 1 60); do
+            if curl -sS http://127.0.0.1:8788/health | grep -q '"status":"ok"'; then
+              break
+            fi
+            sleep 0.5
+          done
+          tests/smoke.sh http://127.0.0.1:8788
+
+      - name: Install Playwright & Chromium
+        run: |
+          cd tests/ui
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run Playwright UI tests
+        run: cd tests/ui && npx playwright test
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: tests/ui/playwright-report
+          retention-days: 7
+
+  deploy:
+    name: Deploy to Cloudflare Workers
+    runs-on: ubuntu-latest
+    needs: [rust, e2e]
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Check Cloudflare credentials
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            echo "::error::Missing CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID repository secret. Add both in GitHub Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@1.91
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Cache worker-build
+        id: worker-build-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/worker-build
+          key: worker-build-0.8.7-${{ runner.os }}
+
+      - name: Install worker-build
+        if: steps.worker-build-cache.outputs.cache-hit != 'true'
+        run: cargo install worker-build --version 0.8.7 --locked
+
+      - name: Install Wrangler CLI
+        run: npm install -g wrangler@4
+
+      - name: Apply D1 migrations & deploy Worker
+        env:
+          TARGET_ENV: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'dev' }}
+        run: |
+          if [ "$TARGET_ENV" = "production" ]; then
+            wrangler d1 migrations apply brighton-journey --remote
+            wrangler deploy
+          else
+            wrangler d1 migrations apply brighton-journey-dev --remote --env dev
+            wrangler deploy --env dev
+          fi
