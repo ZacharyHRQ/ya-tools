@@ -31,3 +31,12 @@ description.md
 
 # Local-dev UI annotation overlay (tools/ui-annotate.js)
 tools/
+
+# Node & Varlock local overrides / secret files (keep .env.schema, .env.dev, .env.uat, .env.production tracked)
+node_modules/
+.env
+.env.local
+.env.*.local
+.dev.vars
+.dev.vars.*
+.varlock/

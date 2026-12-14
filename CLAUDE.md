@@ -48,7 +48,8 @@ Rust on Cloudflare Workers (`workers-rs`), D1 (SQLite), `askama` server-rendered
 HTML. Pure business rules live in `crates/journey-core` (no Worker deps).
 
 - Install: `rustup target add wasm32-unknown-unknown && cargo install worker-build`
-- Dev server: `npx wrangler dev --local --env dev`
+- Dev server: `npm run dev` (or `npx wrangler dev --local --env dev`)
+- Env schema (Varlock): `.env.schema` + `.env.{dev,uat,production}` (keep secrets in `.env.local` or GitHub Secrets); check with `npm run env:load` and `npm run env:scan`
 - Test: `cargo test -p journey-core && tests/smoke.sh`
 - UI tests (Playwright, starts its own Worker on :8790 with a fresh seeded DB):
   `cd tests/ui && npm install && npx playwright install chromium && npx playwright test`
