@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signIn } from "./helpers";
+import { expectNoOverflow, signIn, watchErrors } from "./helpers";
 
 test.describe("member", () => {
   test.beforeEach(async ({ context, baseURL }) => signIn(context, baseURL!, "daniel"));
@@ -90,4 +90,44 @@ test("Super Admin (Huiting) confirms CGL item and adds a member in Admin", async
   await page.getByRole("button", { name: "Add person" }).click();
   await expect(page.locator(".flash")).toContainText("Person added");
   await expect(page.getByText("Rachel UI", { exact: true })).toBeVisible();
+});
+
+test("member explores the winding stepping-stone trail and bottom sheet", async ({ page, context, baseURL }) => {
+  await signIn(context, baseURL!, "daniel");
+  const errors = watchErrors(page);
+  await page.goto("/");
+  await expect(page.locator(".story-hero")).toContainText("Chapter");
+  await expect(page.locator(".trail-node.is-current")).toHaveCount(1);
+
+  await page.locator(".trail-node.is-current").click();
+  const sheet = page.locator("#node-sheet");
+  await expect(sheet).toBeVisible();
+  await expect(sheet.locator("#ns-verse")).not.toBeEmpty();
+  await expectNoOverflow(page);
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(sheet).toBeHidden();
+
+  const recall = page.locator(".verse-recall-btn");
+  await recall.click();
+  await expect(recall).toHaveAttribute("aria-pressed", "true");
+  await expect(recall).toContainText("Remembered today");
+  expect(errors).toEqual([]);
+});
+
+test("4-card story onboarding advances cleanly on /guide?first=1", async ({ page, context, baseURL }) => {
+  await signIn(context, baseURL!, "daniel");
+  const errors = watchErrors(page);
+  await page.goto("/guide?first=1");
+  await expect(page.locator("#guide-step-pill")).toHaveText("Step 1 of 4");
+  await expectNoOverflow(page);
+
+  for (const step of ["Step 2 of 4", "Step 3 of 4", "Step 4 of 4"]) {
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.locator("#guide-step-pill")).toHaveText(step);
+    await expectNoOverflow(page);
+  }
+  await expect(page.getByRole("button", { name: "Continue" })).toBeHidden();
+  await page.getByRole("link", { name: "Start my journey" }).click();
+  await expect(page.locator("h1")).toContainText("Hi Daniel");
+  expect(errors).toEqual([]);
 });

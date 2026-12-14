@@ -62,3 +62,30 @@ test("the tab bar sits at the bottom of the screen and stays there when scrollin
   const barTop = (await bar.boundingBox())!.y;
   expect(foot.y + foot.height).toBeLessThanOrEqual(barTop);
 });
+
+test("Anime.js motion assets load cleanly and respect prefers-reduced-motion", async ({ page, context, baseURL }) => {
+  await signIn(context, baseURL!, "daniel");
+  const errors = watchErrors(page);
+  const res = await page.goto("/");
+  expect(res?.status()).toBe(200);
+  const animeRes = await page.request.get("/assets/anime.umd.min.js");
+  expect(animeRes.status()).toBe(200);
+  const motionRes = await page.request.get("/assets/motion.js");
+  expect(motionRes.status()).toBe(200);
+
+  const state = await page.evaluate(() => ({
+    version: (window as unknown as { anime?: { version?: string } }).anime?.version,
+    hasMotionClass: document.documentElement.classList.contains("js-motion"),
+  }));
+  expect(state.version).toBe("5.0.1");
+  expect(state.hasMotionClass).toBe(true);
+  await expectNoOverflow(page);
+  expect(errors).toEqual([]);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const r2 = await page.goto("/");
+  expect(r2?.status()).toBe(200);
+  const hasMotionReduced = await page.evaluate(() => document.documentElement.classList.contains("js-motion"));
+  expect(hasMotionReduced).toBe(false);
+  expect(errors).toEqual([]);
+});

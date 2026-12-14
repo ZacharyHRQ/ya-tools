@@ -56,7 +56,10 @@ async fn fetch(req: Request, env: Env, _ctx: worker::Context) -> Result<Response
     let started = worker::Date::now().as_millis();
     let method = req.method().to_string();
     let path = req.path();
-    let quiet = path.starts_with("/icons/") || path == "/manifest.webmanifest" || path == "/apple-touch-icon.png";
+    let quiet = path.starts_with("/icons/")
+        || path.starts_with("/assets/")
+        || path == "/manifest.webmanifest"
+        || path == "/apple-touch-icon.png";
     let (mut response, failed) = match route(req, &env).await {
         Ok(response) => (response, false),
         Err(e) => {
@@ -273,6 +276,22 @@ fn overall_label(stage: Option<u8>) -> String {
         None => String::new(),
         Some(0) => "Overall: first step ahead".into(),
         Some(s) => format!("Overall: Stage {s} · {}", stage_name(s as usize)),
+    }
+}
+
+fn trail_badge(area_id: &str) -> (&'static str, &'static str) {
+    match area_id {
+        "word" => ("Word", icons::GUIDE),
+        "membership" => ("Membership", icons::MEMBERS),
+        "giving" => ("Giving", icons::LOCK),
+        "serving" => ("Serving", icons::SPROUT),
+        "mentoring" => ("Mentoring", icons::COMPASS),
+        "prayer" => ("Prayer", icons::FLAME),
+        "equipping" => ("Equipping", icons::AWARD),
+        "missions" => ("Missions", icons::GLOBE),
+        "goodworks" => ("Good Works", icons::HEART),
+        "evangelism" => ("Evangelism", icons::MESSAGE),
+        _ => ("Growth", icons::SPROUT),
     }
 }
 
@@ -806,6 +825,20 @@ impl App {
         });
 
         let started_shared = started_shared_areas(self.cat, &views);
+        let (rhythm_pill, story, trail) = if own {
+            self.build_story_and_trail(
+                &subject.id,
+                &views,
+                &carried,
+                &cards,
+                overall,
+                rhythm.as_ref(),
+                !stage_ups.is_empty(),
+                started_shared,
+            )
+        } else {
+            (None, None, Vec::new())
+        };
         let insights = member_insights(self.cat, &views, own || self.cat.giving_visible_to_cgl);
         let (radar, radar_pending_msg) = if started_shared >= SNAPSHOT_MIN_STARTED {
             (radar_chart(&insights), None)
@@ -856,6 +889,9 @@ impl App {
             },
             back_href,
             own,
+            rhythm_pill,
+            story,
+            trail,
             quick: if own { self.quick_logs(&items) } else { Vec::new() },
             stage_ups,
             growing,
@@ -886,6 +922,187 @@ impl App {
             cards,
         };
         html(page)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn build_story_and_trail(
+        &self,
+        subject_id: &str,
+        views: &[(String, AreaView)],
+        carried: &[(String, AreaView)],
+        cards: &[Card],
+        overall: Option<u8>,
+        rhythm: Option<&RhythmView>,
+        has_stage_up: bool,
+        started_shared: usize,
+    ) -> (Option<String>, Option<StoryChapter>, Vec<TrailNode>) {
+        let reached_stage = overall.unwrap_or(0);
+        let number = if reached_stage >= 4 { 4 } else { reached_stage + 1 };
+
+        let mut total = 0usize;
+        let mut ready = 0usize;
+        for (area_id, view) in carried {
+            let Some(area) = self.cat.area(area_id) else {
+                continue;
+            };
+            if self.cat.is_member_only(area) || !area.in_overall {
+                continue;
+            }
+            let AreaView::Stages { stage, .. } = view else {
+                continue;
+            };
+            let defined = area.stages.iter().take_while(|s| s.rule.is_some()).count() as u8;
+            let effective = if *stage >= defined { 4 } else { *stage };
+            total += 1;
+            if effective >= number {
+                ready += 1;
+            }
+        }
+        let progress_pct = if reached_stage >= 4 {
+            100
+        } else if total == 0 {
+            0
+        } else {
+            ((ready * 100) / total).min(100) as u8
+        };
+        let progress_label = if reached_stage >= 4 {
+            format!("All {total} categories at Chapter 4")
+        } else {
+            format!("{ready} of {total} categories at Chapter {number}")
+        };
+        let tagline = match number {
+            1 => "Laying foundations of faith and taking your first steps with Jesus.",
+            2 => "Deepening roots in spiritual habits and serving in community.",
+            3 => "Stepping outward to bless others and share the gospel.",
+            _ => "Walking alongside others and passing on what you’ve learnt.",
+        }
+        .to_string();
+        let companion_msg = if has_stage_up {
+            "New step reached this week! Pause and thank God for your growth."
+        } else if rhythm.is_some_and(|r| r.active_this_week) {
+            "You’ve taken a step this week — tap any stone below whenever you’re ready."
+        } else if started_shared > 0 {
+            "Good to see you back. Every small step counts — pick one stone on your trail."
+        } else {
+            "Every journey begins with one step. Tap your first stepping stone below."
+        }
+        .to_string();
+
+        let story = overall.map(|_| StoryChapter {
+            number,
+            reached_stage,
+            title: stage_name(number as usize).to_string(),
+            tagline,
+            companion_msg,
+            progress_pct,
+            progress_label,
+        });
+
+        let rhythm_pill = rhythm.map(|r| {
+            if r.active_this_week {
+                "Active this wk".to_string()
+            } else {
+                let count = r.last_4_weeks.iter().filter(|on| **on).count();
+                format!("{count} of 4 wks")
+            }
+        });
+
+        let mut shared_areas = Vec::new();
+        let mut private_areas = Vec::new();
+        for area in &self.cat.areas {
+            if self.cat.is_member_only(area) {
+                private_areas.push(area);
+            } else {
+                shared_areas.push(area);
+            }
+        }
+        let ordered = shared_areas.into_iter().chain(private_areas);
+
+        let mut raw_nodes: Vec<(TrailNode, u8)> = Vec::new();
+        for area in ordered {
+            let Some(card) = cards.iter().find(|c| c.name == area.name) else {
+                continue;
+            };
+            let carried_view = carried.iter().find(|(id, _)| id == &area.id).map(|(_, v)| v);
+            let current_view = views.iter().find(|(id, _)| id == &area.id).map(|(_, v)| v);
+            let defined = area.stages.iter().take_while(|s| s.rule.is_some()).count() as u8;
+
+            let (carried_stage, current_stage) = match (carried_view, current_view) {
+                (Some(AreaView::Stages { stage: cs, .. }), Some(AreaView::Stages { stage: cur, .. })) => (*cs, *cur),
+                _ => (0, 0),
+            };
+            let reached_target = match carried_view {
+                Some(AreaView::Stages { stage, .. }) => {
+                    let effective = if defined > 0 && *stage >= defined { 4 } else { *stage };
+                    *stage > 0 && effective >= number
+                }
+                Some(AreaView::Count { n, .. }) => *n > 0,
+                Some(AreaView::YesNo { yes, .. }) => *yes,
+                None => false,
+            };
+            let status = if card.waiting.is_some() {
+                "waiting"
+            } else if reached_target {
+                "done"
+            } else {
+                "ahead"
+            };
+            let (short_name, icon_svg) = trail_badge(&area.id);
+            let (verse_text, verse_ref) = card.verse.clone().unwrap_or_default();
+            let next_step = card
+                .next_step
+                .clone()
+                .unwrap_or_else(|| "Tap Log below to record a step in this category.".to_string());
+            let (log_href, log_label) = card
+                .log_actions
+                .first()
+                .cloned()
+                .unwrap_or_else(|| (format!("/log?for={subject_id}"), "Log activity".to_string()));
+            raw_nodes.push((
+                TrailNode {
+                    area_id: area.id.clone(),
+                    area_name: area.name.clone(),
+                    short_name: short_name.to_string(),
+                    lane_class: "lane-c",
+                    status,
+                    stage_label: card.headline.clone(),
+                    verse_text,
+                    verse_ref,
+                    next_step,
+                    log_href,
+                    log_label,
+                    area_href: card.href.clone(),
+                    private_only: self.cat.is_member_only(area),
+                    icon_svg,
+                },
+                carried_stage.max(current_stage),
+            ));
+        }
+
+        // Promote one shared "ahead" stone to "current" ("Next step"), preferring started areas.
+        let pick_idx = raw_nodes
+            .iter()
+            .position(|(n, st)| !n.private_only && n.status == "ahead" && *st > 0)
+            .or_else(|| {
+                raw_nodes
+                    .iter()
+                    .position(|(n, _)| !n.private_only && n.status == "ahead")
+            });
+        if let Some(i) = pick_idx {
+            raw_nodes[i].0.status = "current";
+        }
+
+        const LANES: [&str; 4] = ["lane-c", "lane-l", "lane-c", "lane-r"];
+        let trail = raw_nodes
+            .into_iter()
+            .enumerate()
+            .map(|(i, (mut n, _))| {
+                n.lane_class = LANES[i % LANES.len()];
+                n
+            })
+            .collect();
+
+        (rhythm_pill, story, trail)
     }
 
     fn build_queue_groups(&self, subjects: &[Person], items: &[Item]) -> Vec<QueueGroup> {
@@ -2553,8 +2770,10 @@ const ICON_192: &[u8] = include_bytes!("../static/icon-192.png");
 const ICON_512: &[u8] = include_bytes!("../static/icon-512.png");
 const ICON_MASKABLE: &[u8] = include_bytes!("../static/icon-maskable-512.png");
 const APPLE_TOUCH: &[u8] = include_bytes!("../static/apple-touch-icon.png");
+const ANIME_JS: &[u8] = include_bytes!("../static/anime.umd.min.js");
+const MOTION_JS: &[u8] = include_bytes!("../static/motion.js");
 
-/// The web app manifest and icons, so the app can be added to a phone's home screen.
+/// The web app manifest, icons, and progressive motion assets.
 fn app_assets(req: &Request) -> Result<Option<Response>> {
     if req.method() != Method::Get {
         return Ok(None);
@@ -2565,6 +2784,8 @@ fn app_assets(req: &Request) -> Result<Option<Response>> {
         "/icons/icon-512.png" => (ICON_512, "image/png"),
         "/icons/icon-maskable-512.png" => (ICON_MASKABLE, "image/png"),
         "/icons/apple-touch-icon.png" | "/apple-touch-icon.png" => (APPLE_TOUCH, "image/png"),
+        "/assets/anime.umd.min.js" => (ANIME_JS, "application/javascript; charset=utf-8"),
+        "/assets/motion.js" => (MOTION_JS, "application/javascript; charset=utf-8"),
         _ => return Ok(None),
     };
     let headers = Headers::new();

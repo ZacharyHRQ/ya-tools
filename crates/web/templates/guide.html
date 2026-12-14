@@ -1,48 +1,117 @@
 {% extends "base.html" %}
 {% block content %}
 {# Copy: "Brightong YA App Intro Page Copy.docx" (team, 2026-12-04). Stage names and the area count come from the catalogue. #}
-<article class="guide">
-<h1>Welcome to your journey</h1>
-<blockquote class="guide-verse">
-  <p class="verse">“But you did not learn Christ in this way, if indeed you have heard Him and have been taught in Him, just as truth is in Jesus, that, in reference to your former manner of life, you lay aside the old self, which is being corrupted in accordance with the lusts of deceit, and that you be renewed in the spirit of your mind, and put on the new self, which in the likeness of God has been created in righteousness and holiness of the truth.”</p>
-  <p class="verse-ref">Ephesians 4:20–24 (NASB 1995)</p>
-</blockquote>
-<p>The Christian life is a journey of transformation and renewal: putting off the old self and putting on the new. This tool is here to serve as a guide, helping you make real, steady progress toward your ultimate goal of godliness.</p>
-<p>It works in two ways. First, it’s a roadmap for living a life that pleases God.</p>
-<p>Second, it’s a space for accountability and partnership, what Paul calls <i>koinōnia</i> (Philippians 1:5). The word means a shared stake, like business partners invested in a common venture. The Philippian church didn’t cheer Paul from the sidelines. They gave, prayed and laboured alongside him in the gospel (Philippians 4:15). Our journey works the same way. We’re invested in one another’s growth, with our leaders and our partners in the gospel, because none of us is meant to walk this road alone.</p>
+<article class="guide" id="guide-story" data-interactive="{% if first_visit %}1{% else %}0{% endif %}">
+  <div class="page-head">
+    <h1>Welcome to your journey</h1>
+    {% if first_visit %}<span class="chip counts" id="guide-step-pill">Step 1 of 4</span>{% endif %}
+  </div>
+  {% if first_visit %}
+  <div class="guide-progress" aria-label="Intro progress">
+    <span class="gp-seg on"></span>
+    <span class="gp-seg"></span>
+    <span class="gp-seg"></span>
+    <span class="gp-seg"></span>
+  </div>
+  {% endif %}
 
-<h2>How it works</h2>
-<p>Following Jesus means a total transformation. Growing across every part of our lives helps us live out the whole gospel, and it helps us know God more fully and build a deeper, more grounded relationship with Christ.</p>
-<p>The tracker covers {{ area_count }} areas of Christian living. Each one has four stages you can grow toward (with what it entails under the <a href="/library">library</a>):</p>
-<ul>
-  {% for name in stages %}<li><strong>{{ name }}</strong></li>
-  {% endfor %}
-</ul>
-<p>You can set goals, record your progress, and share your journey with your CG. That way you’re encouraged by others and can be an encouragement to them too.</p>
+  <section class="card story-step" data-step="1">
+    <div class="card-h"><h2>1. A road of renewal</h2><span class="meta">Why we walk it</span></div>
+    <blockquote class="guide-verse">
+      <p class="verse">“But you did not learn Christ in this way, if indeed you have heard Him and have been taught in Him, just as truth is in Jesus, that, in reference to your former manner of life, you lay aside the old self, which is being corrupted in accordance with the lusts of deceit, and that you be renewed in the spirit of your mind, and put on the new self, which in the likeness of God has been created in righteousness and holiness of the truth.”</p>
+      <p class="verse-ref">Ephesians 4:20–24 (NASB 1995)</p>
+    </blockquote>
+    <p>The Christian life is a journey of transformation and renewal: putting off the old self and putting on the new. This tool is here to serve as a guide, helping you make real, steady progress toward your ultimate goal of godliness.</p>
+    <p>It works in two ways. First, it’s a roadmap for living a life that pleases God.</p>
+    <p style="margin-bottom: 0;">Second, it’s a space for accountability and partnership, what Paul calls <i>koinōnia</i> (Philippians 1:5). The word means a shared stake, like business partners invested in a common venture. The Philippian church didn’t cheer Paul from the sidelines. They gave, prayed and laboured alongside him in the gospel (Philippians 4:15). Our journey works the same way. We’re invested in one another’s growth, with our leaders and our partners in the gospel, because none of us is meant to walk this road alone.</p>
+  </section>
 
-<h2>Getting started</h2>
-<h3>1. Accessing the website</h3>
-<ul>
-  <li><b>iPhone:</b> in Safari, tap Share, then <i>Add to Home Screen</i>.</li>
-  <li><b>Android:</b> in Chrome, tap the menu, then <i>Install app</i> (or <i>Add to Home screen</i>).</li>
-</ul>
-<h3>2. Logging progress</h3>
-<ul>
-  <li>Pick an area and submit what you’ve done, like a PnP you attended, a verse you memorised, or your giving.</li>
-  <li>The app reflects how you’re doing: your current stage in each area and your next step.</li>
-</ul>
-<h3>3. Choose who sees what</h3>
-<ul>
-  <li>Your stages in each area are visible only to you, your CGL, and your zone leader. Giving stays private to you.</li>
-  <li>Milestones you publish are shared with your CG, so they can celebrate with you. You choose what to publish each time you log.</li>
-  <li>Your CG’s combined progress is visible to everyone in the group, as a picture of how you’re growing together.</li>
-  <li>Some milestones, like memory verses, are checked with your leader before they count.</li>
-</ul>
-<h3>4. How progress is counted</h3>
-<ul>
-  <li>Your stage in each area comes from what you’ve logged.</li>
-  <li>Giving, Prayer and Equipping restart on 1 January each year, as a fresh start for each new year. Everything else builds over time.</li>
-</ul>
+  <section class="card story-step" data-step="2">
+    <div class="card-h"><h2>2. Four chapters of growth</h2><span class="meta">{{ area_count }} areas</span></div>
+    <p>Following Jesus means a total transformation. Growing across every part of our lives helps us live out the whole gospel, and it helps us know God more fully and build a deeper, more grounded relationship with Christ.</p>
+    <p>The tracker covers {{ area_count }} areas of Christian living. Each one has four stages you can grow toward (with what it entails under the <a href="/library">library</a>):</p>
+    <ul>
+      {% for name in stages %}<li><strong>{{ name }}</strong></li>
+      {% endfor %}
+    </ul>
+    <p style="margin-bottom: 0;">You can set goals, record your progress, and share your journey with your CG. That way you’re encouraged by others and can be an encouragement to them too.</p>
+  </section>
+
+  <section class="card story-step" data-step="3">
+    <div class="card-h"><h2>3. Koinōnia &amp; privacy</h2><span class="meta">How trust works</span></div>
+    <h3>Choose who sees what</h3>
+    <ul>
+      <li>Your stages in each area are visible only to you, your CGL, and your zone leader. Giving stays private to you.</li>
+      <li>Milestones you publish are shared with your CG, so they can celebrate with you. You choose what to publish each time you log.</li>
+      <li>Your CG’s combined progress is visible to everyone in the group, as a picture of how you’re growing together.</li>
+      <li>Some milestones, like memory verses, are checked with your leader before they count.</li>
+    </ul>
+    <h3>How progress is counted</h3>
+    <ul style="margin-bottom: 0;">
+      <li>Your stage in each area comes from what you’ve logged.</li>
+      <li>Giving, Prayer and Equipping restart on 1 January each year, as a fresh start for each new year. Everything else builds over time.</li>
+    </ul>
+  </section>
+
+  <section class="card story-step" data-step="4">
+    <div class="card-h"><h2>4. Getting started</h2><span class="meta">Phone &amp; weekly rhythm</span></div>
+    <h3>Accessing the website</h3>
+    <ul>
+      <li><b>iPhone:</b> in Safari, tap Share, then <i>Add to Home Screen</i>.</li>
+      <li><b>Android:</b> in Chrome, tap the menu, then <i>Install app</i> (or <i>Add to Home screen</i>).</li>
+    </ul>
+    <h3>Logging progress</h3>
+    <ul style="margin-bottom: 0;">
+      <li>Pick an area and submit what you’ve done, like a PnP you attended, a verse you memorised, or your giving.</li>
+      <li>The app reflects how you’re doing: your current stage in each area and your next step.</li>
+    </ul>
+  </section>
 </article>
-{% if first_visit %}<p><a class="btn wide" href="/guide/start">Start my journey</a></p>{% else %}<p><a href="/">Back to the app</a></p>{% endif %}
+
+{% if first_visit %}
+<div class="guide-actions" id="guide-controls" hidden>
+  <button type="button" class="btn wide" id="guide-next">Continue</button>
+  <button type="button" class="linkbtn" id="guide-prev" hidden>Back</button>
+</div>
+<p style="margin-top: var(--s2);"><a class="btn wide" id="guide-start-link" href="/guide/start">Start my journey</a></p>
+<script>
+  (() => {
+    const root = document.getElementById("guide-story");
+    if (!root || root.dataset.interactive !== "1") return;
+    const steps = Array.from(root.querySelectorAll(".story-step"));
+    const segs = Array.from(root.querySelectorAll(".gp-seg"));
+    const controls = document.getElementById("guide-controls");
+    const nextBtn = document.getElementById("guide-next");
+    const prevBtn = document.getElementById("guide-prev");
+    const pill = document.getElementById("guide-step-pill");
+    const startLink = document.getElementById("guide-start-link");
+    if (!steps.length || !controls || !nextBtn || !startLink) return;
+
+    let idx = 0;
+    const render = () => {
+      const last = idx === steps.length - 1;
+      steps.forEach((s, i) => { s.hidden = i !== idx; });
+      segs.forEach((seg, i) => { seg.classList.toggle("on", i <= idx); });
+      if (pill) pill.textContent = `Step ${idx + 1} of ${steps.length}`;
+      if (prevBtn) prevBtn.hidden = idx === 0;
+      nextBtn.hidden = last;
+      startLink.className = last ? "btn wide" : "linkbtn";
+      controls.hidden = last && idx === 0;
+    };
+
+    nextBtn.addEventListener("click", () => {
+      if (idx < steps.length - 1) { idx += 1; render(); }
+    });
+    if (prevBtn) {
+      prevBtn.addEventListener("click", () => {
+        if (idx > 0) { idx -= 1; render(); }
+      });
+    }
+    controls.hidden = false;
+    render();
+  })();
+</script>
+{% else %}
+<p><a href="/">Back to the app</a></p>
+{% endif %}
 {% endblock %}
