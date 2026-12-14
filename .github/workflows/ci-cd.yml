@@ -17,7 +17,7 @@ env:
 jobs:
   rust:
     name: Rust fmt, Blaze check & unit tests
-    runs-on: macos-15
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     env:
       BLAZE_CORES: all
@@ -29,19 +29,30 @@ jobs:
           components: rustfmt
 
       - name: Setup Blaze
-        # Apple Silicon macOS avoids Linux ARM64 SIGTRAP / 1.83 GiB clang-shelf stalls (#3604);
-        # pin 0.20261202.1 to avoid 0.20261203.1 FEAT_CSSC SIGILL on M1/M2 (#3167).
+        # Linux ARM64 acquires immediately (macos-15 hit GitHub hosted capacity cancellations);
+        # skip warm-toolchain (600s timeout on hosted runners) and use all 4 vCPUs at normal priority.
         uses: indexable-inc/blaze@1bef86d8b207560f638c92d93e0d56f3fa3ec70e
         with:
-          version: "0.20261202.1"
+          version: "0.20261208.0"
           cache: "true"
           warm-toolchain: "false"
+
+      - name: Cache Blaze native & clang artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.blaze/toolchain/clang
+            ~/.blaze/native-code-v1
+            ~/.blaze/build-script
+          key: blaze-native-v1-linux-arm64-0.20261208.0-${{ hashFiles('**/Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: |
+            blaze-native-v1-linux-arm64-0.20261208.0-
 
       - name: Check formatting
         run: find crates -name '*.rs' -print0 | xargs -0 rustfmt --edition 2024 --check
 
       - name: Check journey-core with Blaze
-        run: blaze check -p journey-core --stats
+        run: blaze check -p journey-core --status-every 30 --stats
 
       - name: Run journey-core unit tests with Blaze
         run: blaze test -p journey-core --stats
