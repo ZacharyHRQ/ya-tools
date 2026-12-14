@@ -25,22 +25,13 @@ jobs:
         with:
           components: rustfmt
 
-      - name: Cache Blaze store & toolchain
-        uses: actions/cache@v4
+      - name: Setup Blaze
+        # Pinned away from 0.20261203.1 (indexable-inc/blaze#3167 FEAT_CSSC SIGILL on ARM64 without CSSC)
+        uses: indexable-inc/blaze@1bef86d8b207560f638c92d93e0d56f3fa3ec70e
         with:
-          path: |
-            ~/.blaze/store
-            ~/.blaze/toolchain
-            ~/.blaze/sources
-            ~/.blaze/native-sysroot-v1
-          key: blaze-0.20261202.1-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: blaze-0.20261202.1-${{ runner.os }}-
-
-      - name: Install Blaze
-        run: |
-          # Pinned away from 0.20261203.1 (indexable-inc/blaze#3167 FEAT_CSSC SIGILL on ARM64 without CSSC)
-          curl -fsSL https://ix.dev/blaze | sh -s -- --version 0.20261202.1 --no-man --no-completions
-          echo "$HOME/.blaze/bin" >> "$GITHUB_PATH"
+          version: "0.20261202.1"
+          cache: "true"
+          warm-toolchain: "true"
 
       - name: Check formatting
         run: find crates -name '*.rs' -print0 | xargs -0 rustfmt --edition 2024 --check
