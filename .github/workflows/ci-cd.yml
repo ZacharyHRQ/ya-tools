@@ -17,7 +17,10 @@ env:
 jobs:
   rust:
     name: Rust fmt, Blaze check & unit tests
-    runs-on: ubuntu-24.04-arm
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      BLAZE_CORES: all
     steps:
       - uses: actions/checkout@v4
 
@@ -26,12 +29,13 @@ jobs:
           components: rustfmt
 
       - name: Setup Blaze
-        # Linux ARM64 release with Tier-0 deadlock (#3085) & PtrHash hang (#3306) fixes
+        # Apple Silicon macOS avoids Linux ARM64 SIGTRAP / 1.83 GiB clang-shelf stalls (#3604);
+        # pin 0.20261202.1 to avoid 0.20261203.1 FEAT_CSSC SIGILL on M1/M2 (#3167).
         uses: indexable-inc/blaze@1bef86d8b207560f638c92d93e0d56f3fa3ec70e
         with:
-          version: "0.20261208.0"
+          version: "0.20261202.1"
           cache: "true"
-          warm-toolchain: "true"
+          warm-toolchain: "false"
 
       - name: Check formatting
         run: find crates -name '*.rs' -print0 | xargs -0 rustfmt --edition 2024 --check
