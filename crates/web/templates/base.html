@@ -7,33 +7,35 @@
 <meta name="robots" content="noindex, nofollow">
 <title>{{ chrome.title }} · Brighton Journey</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#2f5d50">
+<meta name="theme-color" content="#0f766e">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Journey">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <style>
   :root {
-    --ink: #1f2a24;
-    --backdrop: #e6ebe8;
-    --paper: #f8f7f2;
-    --surface: #fdfcf9;
-    --sunk: #f1efe8;
-    --green: #2f5d50;
-    --green-hover: #244a3f;
-    --green-deep: #1e3f36;
-    --green-soft: #e8f0ec;
-    --on-accent: #f7faf8;
-    --muted: #555c56;
-    --line: #e2dfd5;
-    --line-strong: #c9c5b8;
-    --stone-deep: #cfcabd;
-    --amber: #7a5c14;
-    --amber-deep: #5e440c;
-    --amber-soft: #f6efdc;
-    --danger: #8a3b2a;
-    --shadow: rgba(31, 42, 36, 0.05);
-    --shadow-lift: rgba(31, 42, 36, 0.10);
+    --ink: #13221f;
+    --backdrop: #e9e2d3;
+    --paper: #f7f4ec;
+    --surface: #ffffff;
+    --sunk: #efeae0;
+    --green: #0f766e;
+    --green-hover: #0d5c56;
+    --green-deep: #0b4a46;
+    --green-soft: #e0f2f1;
+    --gold: #d97706;
+    --gold-soft: #fef3c7;
+    --on-accent: #f8fafc;
+    --muted: #505c58;
+    --line: rgba(19, 34, 31, 0.11);
+    --line-strong: rgba(19, 34, 31, 0.22);
+    --stone-deep: #cbc3b2;
+    --amber: #92400e;
+    --amber-deep: #78350f;
+    --amber-soft: #fef3c7;
+    --danger: #b91c1c;
+    --shadow: rgba(19, 34, 31, 0.06);
+    --shadow-lift: rgba(19, 34, 31, 0.12);
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --s1: 4px;
     --s2: 8px;
@@ -50,9 +52,9 @@
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html { -webkit-tap-highlight-color: transparent; overflow-x: clip; caret-color: var(--green); }
-  body { margin: 0; overflow-x: clip; background: var(--backdrop); font: 16px/1.5 var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+  body { margin: 0; overflow-x: clip; background: radial-gradient(circle at 50% -90px, #f7ecd6 0%, var(--backdrop) 56%); font: 16px/1.5 var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
   ::selection { background: var(--green-soft); color: var(--ink); }
-  .app { overflow-wrap: break-word; max-width: 440px; margin: 0 auto; min-height: 100dvh; background: var(--paper); padding: var(--s4) var(--s4) var(--s6); }
+  .app { overflow-wrap: break-word; max-width: 440px; margin: 0 auto; min-height: 100dvh; background: var(--paper); padding: var(--s4) var(--s4) var(--s6); box-shadow: 0 0 36px rgba(19, 34, 31, 0.06); }
   h1, h2, h3 { font-family: var(--serif); font-weight: 600; margin: 0; letter-spacing: -0.02em; text-wrap: balance; overflow-wrap: break-word; min-width: 0; }
   h1 { font-size: 25px; line-height: 1.2; }
   h2 { font-size: 18px; margin: var(--s5) 0 var(--s2); }
@@ -124,59 +126,87 @@
   /* Numbers line up and don't jitter. */
   .overview .txt, .headline, .detail, .meta, .month, .chip, .waiting, .engage-pct, .badge-count { font-variant-numeric: tabular-nums; }
 
-  /* Action-first hero, Brighton Road storyline & modern engagement (draft 018+) */
+  /* Action-first hero, Journeying-with-Christ Living Storyboard & modern engagement */
   .head-pills { display: flex; align-items: center; gap: var(--s2); flex: none; }
-  .rhythm-pill { display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s3); border-radius: 999px; background: var(--green-soft); color: var(--green); font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap; }
-  .story-hero { border: 1px solid color-mix(in srgb, var(--green) 24%, var(--line)); border-radius: var(--r-lg); padding: var(--s4); margin-bottom: var(--s4); background: linear-gradient(155deg, var(--surface) 0%, color-mix(in srgb, var(--green-soft) 68%, var(--surface)) 100%); box-shadow: 0 6px 18px var(--shadow); }
-  .story-top { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s3); }
-  .story-top h2 { font-size: 20px; line-height: 1.2; margin: var(--s1) 0; }
-  .chapter-pill { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: var(--green); background: var(--surface); border: 1px solid color-mix(in srgb, var(--green) 28%, var(--line)); border-radius: 999px; padding: 2px var(--s2); }
-  .story-tagline { font-size: 13px; color: var(--muted); margin: 0; }
-  .chapter-emblem { flex: none; }
-  .companion-bubble { display: flex; align-items: flex-start; gap: var(--s2); margin-top: var(--s3); padding: var(--s2) var(--s3); border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line); font-size: 13px; color: var(--ink); }
+  .rhythm-pill { display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s3); border-radius: 999px; background: var(--green-soft); color: var(--green); font-size: 12px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+
+  .storyboard-stage { position: relative; overflow: hidden; border-radius: var(--r-lg); margin-bottom: var(--s4); color: #f8fafc; box-shadow: 0 12px 28px rgba(19, 34, 31, 0.14); border: 1px solid rgba(255, 255, 255, 0.22); }
+  .storyboard-stage.scene-dawn { background: linear-gradient(155deg, #d97706 0%, #b45309 28%, #0f766e 74%, #0b3b36 100%); }
+  .storyboard-stage.scene-stream { background: linear-gradient(155deg, #0284c7 0%, #0d9488 46%, #065f46 82%, #064e3b 100%); }
+  .storyboard-stage.scene-hill { background: linear-gradient(155deg, #c2410c 0%, #9a3412 34%, #4338ca 76%, #1e1b4b 100%); }
+  .storyboard-stage.scene-harvest { background: linear-gradient(155deg, #f59e0b 0%, #b45309 36%, #14532d 78%, #052e16 100%); }
+  .storyboard-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; overflow: hidden; }
+  .storyboard-art { position: relative; z-index: 1; display: block; width: 100%; height: 132px; pointer-events: none; }
+  .sb-sun { transform-box: fill-box; transform-origin: center; }
+  .storyboard-overlay { position: relative; z-index: 2; padding: var(--s3) var(--s4) var(--s4); background: linear-gradient(180deg, rgba(12, 24, 21, 0.44) 0%, rgba(12, 24, 21, 0.78) 100%); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-top: 1px solid rgba(255, 255, 255, 0.16); }
+  .storyboard-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); flex-wrap: wrap; }
+  .storyboard-overlay h2 { font-size: 21px; line-height: 1.2; margin: var(--s1) 0 2px; color: #ffffff; }
+  .chapter-pill { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: #fef3c7; background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(254, 243, 199, 0.36); border-radius: 999px; padding: 2px var(--s2); }
+  .storyboard-scripture { font-family: var(--serif); font-style: italic; font-size: 13px; color: #fde68a; margin: 2px 0 var(--s1); }
+  .story-tagline { font-size: 13px; color: rgba(248, 250, 252, 0.90); margin: 0; }
+  .companion-bubble { display: flex; align-items: flex-start; gap: var(--s2); margin-top: var(--s3); padding: var(--s2) var(--s3); border-radius: var(--r-md); background: rgba(255, 255, 255, 0.95); color: var(--ink); font-size: 13px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14); }
   .companion-bubble .ic { color: var(--green); margin-top: 2px; }
   .chapter-meter { margin-top: var(--s3); }
-  .chapter-bar { width: 100%; height: 9px; border-radius: 999px; background: color-mix(in srgb, var(--green) 14%, var(--surface)); overflow: hidden; margin-bottom: var(--s1); }
-  .chapter-fill { height: 100%; border-radius: 999px; background: var(--green); transform-origin: left center; }
+  .chapter-bar { width: 100%; height: 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.22); overflow: hidden; margin-bottom: var(--s1); }
+  .chapter-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #fbbf24 0%, #34d399 100%); transform-origin: left center; }
+  .storyboard-overlay .meta { color: rgba(248, 250, 252, 0.88); }
 
   .story-trail-card h2 { font-size: 17px; margin: 0; }
-  .trail-list { list-style: none; margin: var(--s4) 0 0; padding: var(--s2) 0; display: flex; flex-direction: column; align-items: center; gap: var(--s5); position: relative; }
-  .trail-list::before { content: ""; position: absolute; left: 50%; top: 28px; bottom: 40px; border-left: 2px dashed var(--line-strong); transform: translateX(-50%); pointer-events: none; z-index: 0; }
-  .trail-step { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; position: relative; z-index: 1; }
+  .trail-canvas-wrap { position: relative; overflow: hidden; margin-top: var(--s3); border-radius: var(--r-md); background: radial-gradient(circle at 50% 0%, rgba(15, 118, 110, 0.04) 0%, transparent 72%); }
+  .trail-svg-road { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+  .trail-list { list-style: none; margin: 0; padding: var(--s3) 0; display: flex; flex-direction: column; align-items: center; gap: var(--s5); position: relative; z-index: 1; }
+  .trail-step { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; position: relative; }
   .trail-step.lane-l { transform: translateX(-42px); }
   .trail-step.lane-r { transform: translateX(42px); }
-  .trail-badge-float { font-size: 11px; font-weight: 700; color: var(--on-accent); background: var(--green); border-radius: 999px; padding: 2px var(--s2); margin-bottom: 2px; box-shadow: 0 2px 6px var(--shadow-lift); }
-  .trail-node { position: relative; width: 64px; height: 64px; border-radius: 50%; border: 2px solid var(--line-strong); background: var(--surface); color: var(--muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 4px 0 var(--stone-deep); transition: transform 150ms var(--ease-out), box-shadow 150ms var(--ease-out), border-color 150ms ease; }
-  .trail-node svg { width: 24px; height: 24px; }
-  .trail-node.is-done { background: var(--green-soft); border-color: var(--green); color: var(--green); box-shadow: 0 4px 0 color-mix(in srgb, var(--green) 42%, var(--line)); }
-  .trail-node.is-current { background: var(--green); border-color: var(--green); color: var(--on-accent); box-shadow: 0 5px 0 var(--green-deep), 0 0 0 6px color-mix(in srgb, var(--green) 16%, transparent); }
-  .trail-node.is-waiting { background: var(--amber-soft); border-color: var(--amber); color: var(--amber); box-shadow: 0 4px 0 color-mix(in srgb, var(--amber) 35%, var(--line)); }
+  .trail-landmark { position: absolute; top: 18px; width: 28px; height: 28px; color: var(--green); opacity: 0.34; pointer-events: none; display: inline-flex; align-items: center; justify-content: center; }
+  .trail-step.lane-l .trail-landmark { left: 104px; }
+  .trail-step.lane-r .trail-landmark { right: 104px; }
+  .trail-step.lane-c .trail-landmark { left: 102px; }
+  .trail-badge-float { font-size: 11px; font-weight: 700; color: #ffffff; background: linear-gradient(135deg, var(--gold) 0%, #b45309 100%); border-radius: 999px; padding: 2px var(--s2); margin-bottom: 2px; box-shadow: 0 3px 8px rgba(180, 83, 9, 0.28); }
+  .trail-node { --node-bg: #0f766e; --node-soft: #e0f2f1; --node-deep: #0b4a46; position: relative; width: 68px; height: 68px; border-radius: 50%; border: 2.5px solid color-mix(in srgb, var(--node-bg) 42%, var(--line)); background: var(--surface); color: var(--node-bg); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 5px 0 var(--stone-deep); transition: transform 150ms var(--ease-out), box-shadow 150ms var(--ease-out), border-color 150ms ease; }
+  .trail-node.c-word { --node-bg: #4f46e5; --node-soft: #eef2ff; --node-deep: #3730a3; }
+  .trail-node.c-prayer { --node-bg: #d97706; --node-soft: #fef3c7; --node-deep: #92400e; }
+  .trail-node.c-membership { --node-bg: #0d9488; --node-soft: #ccfbf1; --node-deep: #115e59; }
+  .trail-node.c-serving { --node-bg: #059669; --node-soft: #d1fae5; --node-deep: #065f46; }
+  .trail-node.c-mentoring { --node-bg: #7c3aed; --node-soft: #ede9fe; --node-deep: #5b21b6; }
+  .trail-node.c-equipping { --node-bg: #0284c7; --node-soft: #e0f2fe; --node-deep: #075985; }
+  .trail-node.c-goodworks { --node-bg: #e11d48; --node-soft: #ffe4e6; --node-deep: #9f1239; }
+  .trail-node.c-evangelism { --node-bg: #ea580c; --node-soft: #ffedd5; --node-deep: #9a3412; }
+  .trail-node.c-missions { --node-bg: #0891b2; --node-soft: #cffafe; --node-deep: #155e75; }
+  .trail-node.c-giving { --node-bg: #475569; --node-soft: #f1f5f9; --node-deep: #334155; }
+  .trail-node svg { width: 25px; height: 25px; }
+  .trail-node.is-done { background: var(--node-soft); border-color: var(--node-bg); color: var(--node-bg); box-shadow: 0 5px 0 color-mix(in srgb, var(--node-bg) 40%, var(--line)); }
+  .trail-node.is-current { background: var(--node-bg); border-color: var(--node-bg); color: #ffffff; box-shadow: 0 5px 0 var(--node-deep), 0 0 0 7px color-mix(in srgb, var(--node-bg) 22%, transparent); }
+  .trail-node.is-waiting { background: var(--amber-soft); border-color: var(--gold); color: var(--amber); box-shadow: 0 5px 0 color-mix(in srgb, var(--gold) 38%, var(--line)); }
   .trail-node:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--stone-deep); }
-  .trail-node.is-current:active { box-shadow: 0 2px 0 var(--green-deep), 0 0 0 6px color-mix(in srgb, var(--green) 16%, transparent); }
+  .trail-node.is-current:active { box-shadow: 0 2px 0 var(--node-deep), 0 0 0 7px color-mix(in srgb, var(--node-bg) 22%, transparent); }
   .trail-sub-badge { position: absolute; right: -4px; bottom: -2px; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; border: 2px solid var(--surface); }
-  .trail-sub-badge.ok { background: var(--green); color: var(--on-accent); }
+  .trail-sub-badge.ok { background: var(--green); color: #ffffff; }
   .trail-sub-badge.lock { background: var(--sunk); color: var(--muted); font-size: 10px; }
-  .trail-sub-badge.wait { background: var(--amber); color: var(--on-accent); }
-  .trail-label { font-size: 13px; font-weight: 600; color: var(--ink); max-width: 132px; line-height: 1.25; }
+  .trail-sub-badge.wait { background: var(--gold); color: #ffffff; }
+  .trail-label { font-size: 13px; font-weight: 700; color: var(--ink); max-width: 132px; line-height: 1.25; }
   .trail-meta { font-size: 11px; color: var(--muted); max-width: 148px; line-height: 1.25; }
 
   dialog.node-sheet:not([open]) { display: none; }
-  dialog.node-sheet { position: fixed; inset: auto 0 0; margin: auto auto 0; width: min(100%, 440px); max-width: calc(100vw - 16px); max-height: 85dvh; overflow-y: auto; overflow-x: hidden; border: 1px solid var(--line); border-bottom: 0; border-radius: var(--r-lg) var(--r-lg) 0 0; padding: var(--s4) var(--s4) calc(var(--s5) + env(safe-area-inset-bottom, 0px)); background: var(--surface); color: var(--ink); box-shadow: 0 -10px 32px rgba(31, 42, 36, 0.16); }
-  dialog.node-sheet::backdrop { background: rgba(31, 42, 36, 0.36); backdrop-filter: blur(2px); }
+  dialog.node-sheet { position: fixed; inset: auto 0 0; margin: auto auto 0; width: min(100%, 440px); max-width: calc(100vw - 16px); max-height: 85dvh; overflow-y: auto; overflow-x: hidden; border: 1px solid var(--line); border-bottom: 0; border-radius: var(--r-lg) var(--r-lg) 0 0; padding: var(--s4) var(--s4) calc(var(--s5) + env(safe-area-inset-bottom, 0px)); background: var(--surface); color: var(--ink); box-shadow: 0 -10px 32px rgba(19, 34, 31, 0.18); }
+  dialog.node-sheet::backdrop { background: rgba(19, 34, 31, 0.42); backdrop-filter: blur(3px); }
   .sheet-handle { width: 38px; height: 4px; border-radius: 999px; background: var(--line-strong); margin: 0 auto var(--s3); }
 
   .verse-recall-btn.is-recalled { background: var(--green-soft); border-color: var(--green); color: var(--green); font-weight: 700; }
 
   .guide-progress { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s2); margin: var(--s2) 0 var(--s4); }
   .gp-seg { height: 6px; border-radius: 999px; background: var(--line); transition: background-color 220ms ease; }
-  .gp-seg.on { background: var(--green); }
+  .gp-seg.on { background: linear-gradient(90deg, var(--green) 0%, var(--gold) 100%); }
+  .guide-scene { width: 100%; height: 92px; border-radius: var(--r-md); overflow: hidden; margin-bottom: var(--s3); display: block; }
+  .login-scene { width: 100%; height: 104px; border-radius: var(--r-md); overflow: hidden; margin-bottom: var(--s3); display: block; background: linear-gradient(155deg, #d97706 0%, #0f766e 100%); }
+  .burst-layer { position: fixed; inset: 0; pointer-events: none; z-index: 40; overflow: hidden; }
   .story-step h2 { font-size: 17px; margin: 0; }
   .guide-actions { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); margin-top: var(--s3); }
   .checkin-count { flex: none; }
 
   .action-hero { border: 1px solid color-mix(in srgb, var(--green) 24%, var(--line)); border-radius: var(--r-lg); padding: var(--s4); margin-bottom: var(--s4); background: linear-gradient(165deg, var(--surface) 0%, color-mix(in srgb, var(--green-soft) 56%, var(--surface)) 100%); box-shadow: 0 6px 18px var(--shadow); }
   .action-hero .week { margin-bottom: 0; }
-  .celebrate { display: flex; gap: var(--s3); align-items: flex-start; border: 1px solid color-mix(in srgb, var(--green) 34%, var(--line)); border-radius: var(--r-md); padding: var(--s3) var(--s4); margin-bottom: var(--s3); background: var(--green-soft); color: var(--green); box-shadow: 0 2px 10px var(--shadow); animation: arrive 260ms var(--ease-out); }
+  .celebrate { display: flex; gap: var(--s3); align-items: flex-start; border: 1px solid color-mix(in srgb, var(--gold) 36%, var(--line)); border-radius: var(--r-md); padding: var(--s3) var(--s4); margin-bottom: var(--s3); background: linear-gradient(135deg, var(--gold-soft) 0%, var(--green-soft) 100%); color: var(--green-deep); box-shadow: 0 4px 12px var(--shadow); animation: arrive 260ms var(--ease-out); }
   .celebrate .ic { margin-top: 2px; }
   .celebrate-title { font-weight: 600; font-size: 14px; }
   .celebrate-list { margin: var(--s1) 0 0; padding-left: var(--s4); font-size: 13px; color: var(--ink); }
@@ -558,6 +588,7 @@
     });
   })();
 </script>
+<script src="/assets/two.min.js" defer></script>
 <script src="/assets/anime.umd.min.js" defer></script>
 <script src="/assets/motion.js" defer></script>
 </body>

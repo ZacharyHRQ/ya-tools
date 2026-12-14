@@ -1,6 +1,15 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="auth-card">
+  <svg class="login-scene" viewBox="0 0 360 104" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs><linearGradient id="ls-bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#d97706"/><stop offset="55%" stop-color="#0f766e"/><stop offset="100%" stop-color="#0b3b36"/></linearGradient></defs>
+    <rect width="360" height="104" fill="url(#ls-bg)"/>
+    <circle cx="282" cy="34" r="24" fill="#fde68a" opacity="0.28"/><circle cx="282" cy="34" r="11" fill="#fef3c7"/>
+    <path d="M0 84 Q100 58 210 78 T360 66 L360 104 L0 104 Z" fill="rgba(12,24,21,0.28)"/>
+    <path d="M56 104 C120 80, 190 86, 280 56" fill="none" stroke="#fde68a" stroke-width="6" stroke-linecap="round" opacity="0.9"/>
+    <circle cx="132" cy="60" r="4" fill="#ffffff"/><path d="M127 65h10l1 16h-12z" fill="#fef3c7"/>
+    <circle cx="149" cy="63" r="3.6" fill="#ffffff"/><path d="M145 67h8l1 14h-10z" fill="#d1fae5"/>
+  </svg>
   <span class="auth-icon" aria-hidden="true">{{ crate::views::icons::MAIL|safe }}</span>
   <h1>Sign in to Brighton Journey</h1>
   <p class="sub">Enter your church email and we’ll send you a one-time sign-in link. No password needed.</p>
