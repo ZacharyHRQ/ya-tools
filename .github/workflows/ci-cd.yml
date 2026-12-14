@@ -18,7 +18,7 @@ jobs:
   rust:
     name: Rust fmt, Blaze check & unit tests
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 25
+    timeout-minutes: 45
     env:
       BLAZE_CORES: all
     steps:
@@ -37,8 +37,9 @@ jobs:
           cache: "true"
           warm-toolchain: "false"
 
-      - name: Cache pinned Linux ARM64 Clang shelf
-        uses: actions/cache@v4
+      - name: Restore pinned Linux ARM64 Clang shelf
+        id: clang-cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.blaze/toolchain/clang
           key: blaze-clang-23.1.4-linux-arm64-9b27cf263d711aa6ebfd4045ab241d947bd09b3cd19ffa5728f48a80c9eb3a91
@@ -46,6 +47,7 @@ jobs:
       - name: Pre-seed pinned Linux ARM64 Clang shelf
         # Mirrors indexable-inc/blaze/.github/actions/blaze/ensure-clang.sh so Blaze 0.20261208.0
         # hits EnsureOutcome::Hit (0 ms) instead of stalling inside blaze-http h1 during Dispatch.
+        if: steps.clang-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           SHA="9b27cf263d711aa6ebfd4045ab241d947bd09b3cd19ffa5728f48a80c9eb3a91"
@@ -80,8 +82,17 @@ jobs:
           mv "${STAGE}" "${SHELF_DIR}"
           echo "Verified clang-23.1.4 shelf at ${SHELF_DIR}"
 
-      - name: Cache Blaze native artifacts
-        uses: actions/cache@v4
+      - name: Save pinned Linux ARM64 Clang shelf
+        if: steps.clang-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.blaze/toolchain/clang
+          key: blaze-clang-23.1.4-linux-arm64-9b27cf263d711aa6ebfd4045ab241d947bd09b3cd19ffa5728f48a80c9eb3a91
+
+      - name: Restore Blaze native artifacts
+        id: native-cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.blaze/native-code-v1
@@ -96,8 +107,18 @@ jobs:
       - name: Check journey-core with Blaze
         run: blaze check -p journey-core --status-every 30 --stats
 
+      - name: Save Blaze native artifacts
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.blaze/native-code-v1
+            ~/.blaze/build-script
+          key: blaze-native-v1-linux-arm64-0.20261208.0-${{ hashFiles('**/Cargo.lock', '**/Cargo.toml') }}
+
       - name: Run journey-core unit tests with Blaze
-        run: blaze test -p journey-core --stats
+        run: blaze test -p journey-core --status-every 30 --stats
 
   e2e:
     name: Wasm build, D1 upgrade, smoke & Playwright
