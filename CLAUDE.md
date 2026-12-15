@@ -47,13 +47,14 @@ Chosen in design 004 (`docs/designs/004-activity-log.md`), ahead of intent 001:
 Rust on Cloudflare Workers (`workers-rs`), D1 (SQLite), `askama` server-rendered
 HTML. Pure business rules live in `crates/journey-core` (no Worker deps).
 
-- Install: `rustup target add wasm32-unknown-unknown && cargo install worker-build`
+- Install: `curl -fsSL https://ix.dev/blaze | sh -s -- --version 0.20261202.1` (for `blaze`), plus `rustup target add wasm32-unknown-unknown && cargo install worker-build` (for Cloudflare Worker Wasm bundling)
 - Dev server: `npm run dev` (or `npx wrangler dev --local --env dev`)
+- Deploy locally (GitHub Actions runs CI only): `npm run deploy:dev` / `npm run deploy:uat`
 - Env schema (Varlock): `.env.schema` + `.env.{dev,uat,production}` (keep secrets in `.env.local` or GitHub Secrets); check with `npm run env:load` and `npm run env:scan`
-- Test: `cargo test -p journey-core && tests/smoke.sh`
+- Test: `blaze test -p journey-core && tests/smoke.sh`
 - UI tests (Playwright, starts its own Worker on :8790 with a fresh seeded DB):
   `cd tests/ui && npm install && npx playwright install chromium && npx playwright test`
-- Lint / typecheck: `cargo fmt --check && cargo clippy --all-targets -- -D warnings`
+- Lint / format / typecheck: `npm run fmt:check && blaze check -p journey-core` (`crates/web` Wasm checks/builds run via `cd crates/web && worker-build --release`)
 
 ## UI skills
 

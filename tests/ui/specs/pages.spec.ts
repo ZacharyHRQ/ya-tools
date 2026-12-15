@@ -76,6 +76,14 @@ test("Two.js & Anime.js storyboard assets load cleanly and respect prefers-reduc
   expect(motionRes.status()).toBe(200);
 
   await expect(page.locator(".storyboard-stage")).toBeVisible();
+  await expect(page.locator("#node-sheet")).toHaveAttribute("closedby", "any");
+  const toggleBtn = page.locator("#sb-motion-toggle");
+  await expect(toggleBtn).toBeVisible();
+  await expect(toggleBtn).toHaveText("Pause scene");
+  await toggleBtn.click();
+  await expect(toggleBtn).toHaveText("Play scene");
+  await toggleBtn.click();
+  await expect(toggleBtn).toHaveText("Pause scene");
   const state = await page.evaluate(() => ({
     version: (window as unknown as { anime?: { version?: string } }).anime?.version,
     hasTwo: typeof (window as unknown as { Two?: unknown }).Two === "function",

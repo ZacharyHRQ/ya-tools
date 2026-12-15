@@ -14,6 +14,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <style>
   :root {
+    color-scheme: light;
+    accent-color: var(--green);
     --ink: #13221f;
     --backdrop: #e9e2d3;
     --paper: #f7f4ec;
@@ -68,6 +70,8 @@
   /* Focus: always visible for keyboard users, instant on arrival. */
   :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; border-radius: var(--r-sm); }
   input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--green); outline-offset: 0; }
+  .visually-hidden:where(:not(:focus-within, :active)) { position: absolute !important; clip-path: inset(50%) !important; overflow: hidden !important; width: 1px !important; height: 1px !important; margin: -1px !important; padding: 0 !important; border: 0 !important; white-space: nowrap !important; }
+  .skip-link:focus-visible { position: fixed; top: var(--s2); left: var(--s2); z-index: 60; padding: var(--s2) var(--s3); border-radius: var(--r-sm); background: var(--green-deep); color: #ffffff; font-size: 13px; font-weight: 600; text-decoration: none; box-shadow: 0 4px 12px var(--shadow-lift); }
 
   .dev, .session-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s2); font-size: 12px; color: var(--muted); background: var(--sunk); border-radius: var(--r-sm); padding: var(--s2) var(--s3); margin-bottom: var(--s3); }
   .uat-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s2); font-size: 12px; color: var(--amber); background: var(--amber-soft); border: 1px solid color-mix(in srgb, var(--amber) 24%, transparent); border-radius: var(--r-sm); padding: var(--s2) var(--s3); margin-bottom: var(--s2); }
@@ -87,7 +91,7 @@
   nav.tabs a.on .ic { background: var(--green-soft); }
 
   /* Cards and lists */
-  .card { display: block; text-decoration: none; color: inherit; border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s4); margin-bottom: var(--s3); background: var(--surface); box-shadow: 0 1px 4px var(--shadow); }
+  .card { display: block; text-decoration: none; color: inherit; border: 1px solid var(--line); border-radius: var(--r-md); corner-shape: squircle; padding: var(--s4); margin-bottom: var(--s3); background: var(--surface); box-shadow: 0 1px 4px var(--shadow); }
   .card-h { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); }
   .card-h h2, .card-h h3 { font-size: 16px; margin: 0; }
   .card-h .name { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
@@ -130,7 +134,7 @@
   .head-pills { display: flex; align-items: center; gap: var(--s2); flex: none; }
   .rhythm-pill { display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s3); border-radius: 999px; background: var(--green-soft); color: var(--green); font-size: 12px; font-weight: 700; text-decoration: none; white-space: nowrap; }
 
-  .storyboard-stage { position: relative; overflow: hidden; border-radius: var(--r-lg); margin-bottom: var(--s4); color: #f8fafc; box-shadow: 0 12px 28px rgba(19, 34, 31, 0.14); border: 1px solid rgba(255, 255, 255, 0.22); }
+  .storyboard-stage { position: relative; overflow: hidden; contain: layout style paint; border-radius: var(--r-lg); corner-shape: squircle; margin-bottom: var(--s4); color: #f8fafc; box-shadow: 0 12px 28px rgba(19, 34, 31, 0.14); border: 1px solid rgba(255, 255, 255, 0.22); }
   .storyboard-stage.scene-dawn { background: linear-gradient(155deg, #d97706 0%, #b45309 28%, #0f766e 74%, #0b3b36 100%); }
   .storyboard-stage.scene-stream { background: linear-gradient(155deg, #0284c7 0%, #0d9488 46%, #065f46 82%, #064e3b 100%); }
   .storyboard-stage.scene-hill { background: linear-gradient(155deg, #c2410c 0%, #9a3412 34%, #4338ca 76%, #1e1b4b 100%); }
@@ -139,7 +143,10 @@
   .storyboard-art { position: relative; z-index: 1; display: block; width: 100%; height: 132px; pointer-events: none; }
   .sb-sun { transform-box: fill-box; transform-origin: center; }
   .storyboard-overlay { position: relative; z-index: 2; padding: var(--s3) var(--s4) var(--s4); background: linear-gradient(180deg, rgba(12, 24, 21, 0.44) 0%, rgba(12, 24, 21, 0.78) 100%); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-top: 1px solid rgba(255, 255, 255, 0.16); }
-  .storyboard-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); flex-wrap: wrap; }
+  .storyboard-top { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+  .sb-top-right { display: inline-flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+  .sb-motion-toggle { min-height: 28px; padding: 2px var(--s2); border-radius: 999px; border: 1px solid rgba(254, 243, 199, 0.38); background: rgba(12, 24, 21, 0.45); color: #fef3c7; font: inherit; font-size: 11px; font-weight: 600; line-height: 1.2; cursor: pointer; white-space: nowrap; }
+  .sb-motion-toggle:focus-visible { outline: 2px solid #fef3c7; outline-offset: 2px; }
   .storyboard-overlay h2 { font-size: 21px; line-height: 1.2; margin: var(--s1) 0 2px; color: #ffffff; }
   .chapter-pill { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: #fef3c7; background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(254, 243, 199, 0.36); border-radius: 999px; padding: 2px var(--s2); }
   .storyboard-scripture { font-family: var(--serif); font-style: italic; font-size: 13px; color: #fde68a; margin: 2px 0 var(--s1); }
@@ -187,9 +194,46 @@
   .trail-label { font-size: 13px; font-weight: 700; color: var(--ink); max-width: 132px; line-height: 1.25; }
   .trail-meta { font-size: 11px; color: var(--muted); max-width: 148px; line-height: 1.25; }
 
-  dialog.node-sheet:not([open]) { display: none; }
-  dialog.node-sheet { position: fixed; inset: auto 0 0; margin: auto auto 0; width: min(100%, 440px); max-width: calc(100vw - 16px); max-height: 85dvh; overflow-y: auto; overflow-x: hidden; border: 1px solid var(--line); border-bottom: 0; border-radius: var(--r-lg) var(--r-lg) 0 0; padding: var(--s4) var(--s4) calc(var(--s5) + env(safe-area-inset-bottom, 0px)); background: var(--surface); color: var(--ink); box-shadow: 0 -10px 32px rgba(19, 34, 31, 0.18); }
-  dialog.node-sheet::backdrop { background: rgba(19, 34, 31, 0.42); backdrop-filter: blur(3px); }
+  dialog:modal { overscroll-behavior: contain; }
+  dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
+  dialog.node-sheet {
+    position: fixed; inset: auto 0 0; margin: auto auto 0;
+    width: min(100%, 440px); max-width: calc(100vw - 16px); max-height: 85dvh;
+    overflow-y: auto; overflow-x: hidden;
+    border: 1px solid var(--line); border-bottom: 0;
+    border-radius: var(--r-lg) var(--r-lg) 0 0;
+    padding: var(--s4) var(--s4) calc(var(--s5) + env(safe-area-inset-bottom, 0px));
+    background: var(--surface); color: var(--ink);
+    box-shadow: 0 -10px 32px rgba(19, 34, 31, 0.18);
+    opacity: 0;
+    transition-property: opacity, transform, display, overlay;
+    transition-duration: 0.24s;
+    transition-timing-function: var(--ease-out);
+    transition-behavior: allow-discrete;
+    @media (prefers-reduced-motion: no-preference) {
+      transform: translateY(20px);
+    }
+  }
+  dialog.node-sheet[open] {
+    opacity: 1;
+    @starting-style { opacity: 0; }
+    @media (prefers-reduced-motion: no-preference) {
+      transform: translateY(0);
+      @starting-style { transform: translateY(20px); }
+    }
+  }
+  dialog.node-sheet::backdrop {
+    background-color: rgba(19, 34, 31, 0);
+    backdrop-filter: blur(3px);
+    transition-property: background-color, display, overlay;
+    transition-duration: 0.24s;
+    transition-timing-function: var(--ease-out);
+    transition-behavior: allow-discrete;
+  }
+  dialog.node-sheet[open]::backdrop {
+    background-color: rgba(19, 34, 31, 0.42);
+    @starting-style { background-color: rgba(19, 34, 31, 0); }
+  }
   .sheet-handle { width: 38px; height: 4px; border-radius: 999px; background: var(--line-strong); margin: 0 auto var(--s3); }
 
   .verse-recall-btn.is-recalled { background: var(--green-soft); border-color: var(--green); color: var(--green); font-weight: 700; }
@@ -204,7 +248,7 @@
   .guide-actions { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); margin-top: var(--s3); }
   .checkin-count { flex: none; }
 
-  .action-hero { border: 1px solid color-mix(in srgb, var(--green) 24%, var(--line)); border-radius: var(--r-lg); padding: var(--s4); margin-bottom: var(--s4); background: linear-gradient(165deg, var(--surface) 0%, color-mix(in srgb, var(--green-soft) 56%, var(--surface)) 100%); box-shadow: 0 6px 18px var(--shadow); }
+  .action-hero { border: 1px solid color-mix(in srgb, var(--green) 24%, var(--line)); border-radius: var(--r-lg); corner-shape: squircle; padding: var(--s4); margin-bottom: var(--s4); background: linear-gradient(165deg, var(--surface) 0%, color-mix(in srgb, var(--green-soft) 56%, var(--surface)) 100%); box-shadow: 0 6px 18px var(--shadow); }
   .action-hero .week { margin-bottom: 0; }
   .celebrate { display: flex; gap: var(--s3); align-items: flex-start; border: 1px solid color-mix(in srgb, var(--gold) 36%, var(--line)); border-radius: var(--r-md); padding: var(--s3) var(--s4); margin-bottom: var(--s3); background: linear-gradient(135deg, var(--gold-soft) 0%, var(--green-soft) 100%); color: var(--green-deep); box-shadow: 0 4px 12px var(--shadow); animation: arrive 260ms var(--ease-out); }
   .celebrate .ic { margin-top: 2px; }
@@ -420,7 +464,8 @@
 
   /* Forms */
   label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin: var(--s4) 0 var(--s2); }
-  input:not([type="checkbox"]):not([type="radio"]), select, textarea { font: inherit; width: 100%; min-height: 44px; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); }
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea { font: inherit; font-size: max(1rem, 1em); width: 100%; min-height: 44px; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); }
+  input:not([type="checkbox"]):not([type="radio"]):user-invalid, select:user-invalid, textarea:user-invalid { border-color: var(--danger); }
   textarea { resize: vertical; }
   .form-submit { margin-top: var(--s4); }
   .lock-note { display: flex; gap: var(--s2); align-items: center; margin: var(--s2) 0 0; }
@@ -527,11 +572,16 @@
 
   .stagger > * { animation: arrive 260ms var(--ease-out) backwards; }
   .js-motion .stagger > *, .js-motion .flash, .js-motion .celebrate { animation: none; }
-  .stagger > :nth-child(2) { animation-delay: 40ms; }
-  .stagger > :nth-child(3) { animation-delay: 75ms; }
-  .stagger > :nth-child(4) { animation-delay: 105ms; }
-  .stagger > :nth-child(5) { animation-delay: 130ms; }
-  .stagger > :nth-child(n+6) { animation-delay: 150ms; }
+  @supports (animation-delay: calc(sibling-index() * 0.1s)) {
+    .stagger > * { animation-delay: calc((sibling-index() - 1) * 35ms); }
+  }
+  @supports not (animation-delay: calc(sibling-index() * 0.1s)) {
+    .stagger > :nth-child(2) { animation-delay: 40ms; }
+    .stagger > :nth-child(3) { animation-delay: 75ms; }
+    .stagger > :nth-child(4) { animation-delay: 105ms; }
+    .stagger > :nth-child(5) { animation-delay: 130ms; }
+    .stagger > :nth-child(n+6) { animation-delay: 150ms; }
+  }
   @keyframes arrive { from { opacity: 0; transform: translateY(6px); } }
 
   #busy { display: none; }
@@ -541,21 +591,29 @@
   @media (prefers-reduced-motion: reduce) {
     .stagger > *, .flash, .celebrate { animation: none; }
     .pill, .check, .check .box, .choice-btn, .strip .gdot, .summary-item > summary, .trail-node, .gp-seg, .quiz-progress-fill { transition: none; }
+    dialog.node-sheet, dialog.node-sheet::backdrop { transition-duration: 0.1s; }
     .js #busy.on { transition: none; }
     a, a.card, .pick a, .btn, .linkbtn, .overview a, details.area > summary, details.area > summary .ic, .summary-item .chev, .stage-card { transition: none; }
     a.card:hover, .pick a:hover, .stage-grid a:hover .stage-card, .btn:hover:not(:disabled) { transform: none; }
     .stage-grid a:active .stage-card { transform: none; }
     a.card:active, .pick a:active, .overview a:active, .btn:active:not(:disabled), .linkbtn:active:not(:disabled), .choice-btn:active:not(:disabled), .trail-node:active { transform: none; }
   }
-  @view-transition { navigation: auto; }
+  @media (prefers-reduced-motion: no-preference) {
+    @view-transition { navigation: auto; }
+  }
+  @media (forced-colors: active) {
+    :focus-visible { outline: 2px solid Highlight; }
+    .trail-node.is-current, .stage-node.on { outline: 2px solid Highlight; border-color: Highlight; }
+  }
 </style>
 <script type="speculationrules">
 {"prefetch": [{"where": {"and": [{"href_matches": "/*"}, {"not": {"href_matches": "/dev/*"}}, {"not": {"href_matches": "/auth/*"}}, {"not": {"href_matches": "/uat*"}}, {"not": {"href_matches": "/logout"}}]}, "eagerness": "moderate"}]}
 </script>
 </head>
 <body>
+<a href="#main-content" class="skip-link visually-hidden">Skip to content</a>
 <div id="busy" aria-hidden="true"></div>
-<main class="app">
+<main id="main-content" class="app" tabindex="-1">
 {% if chrome.uat_enabled %}<div class="uat-bar"><span><b>UAT</b> sandbox</span><span class="dev-links"><a href="/uat">Test accounts</a> · <a href="/uat#feedback">Send feature</a> · <a href="/dev/as">Switch</a></span></div>{% endif %}
 {% if chrome.signed_in_session %}<div class="session-bar"><span>Signed in as <b>{{ chrome.viewer_name }}</b></span><form method="post" action="/logout" class="inline"><button class="linkbtn"><span class="ic" aria-hidden="true">{{ crate::views::icons::LOG_OUT|safe }}</span>Sign out</button></form></div>{% else if chrome.dev_picker %}<div class="dev"><span>Dev preview · signed in as {{ chrome.viewer_name }}</span><span class="dev-links"><a href="/dev/as">switch person</a> · <a href="/login">email login</a></span></div>{% endif %}
 {% if !chrome.tabs.is_empty() %}<nav class="tabs" aria-label="Main">{% for t in chrome.tabs %}<a href="{{ t.href }}"{% if t.active %} class="on" aria-current="page"{% endif %}><span class="ic" aria-hidden="true">{{ t.icon|safe }}</span>{{ t.label }}</a>{% endfor %}</nav>{% endif %}
