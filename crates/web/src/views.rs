@@ -115,17 +115,121 @@ pub struct BadgeView {
     pub earned: bool,
 }
 
-pub struct StoryChapter {
-    pub number: u8,
-    pub reached_stage: u8,
-    pub title: String,
-    pub scene_key: &'static str,
-    pub scene_name: &'static str,
-    pub scripture_hint: &'static str,
-    pub tagline: String,
-    pub companion_msg: String,
-    pub progress_pct: u8,
-    pub progress_label: String,
+/// Design 020: a stage's place on `journey-map.svg` (390 × 660 units).
+struct MapPlace {
+    /// Where the pin's tip touches the road.
+    x: f32,
+    y: f32,
+    /// The label sits to the left of the pin.
+    left: bool,
+    /// Where the companions stand, and their size (smaller with distance).
+    walk: (u16, u16, f32),
+}
+
+const MAP_PLACES: [MapPlace; 4] = [
+    MapPlace {
+        x: 94.0,
+        y: 494.0,
+        left: false,
+        walk: (128, 566, 0.95),
+    },
+    MapPlace {
+        x: 336.0,
+        y: 380.0,
+        left: true,
+        walk: (304, 426, 0.8),
+    },
+    MapPlace {
+        x: 160.0,
+        y: 284.0,
+        left: false,
+        walk: (214, 328, 0.7),
+    },
+    MapPlace {
+        x: 298.0,
+        y: 192.0,
+        left: true,
+        walk: (307, 232, 0.56),
+    },
+];
+/// Home shows the map from here down; the sky above it is the page's own colour.
+const MAP_TOP: f32 = 60.0;
+const MAP_W: f32 = 390.0;
+const MAP_H: f32 = 600.0;
+
+pub struct MapPin {
+    pub n: u8,
+    pub name: String,
+    /// "You’re here".
+    pub here: bool,
+    pub left: bool,
+    /// The pin's tip, in % of the map.
+    pub x: f32,
+    pub y: f32,
+}
+
+pub struct MapNext {
+    pub area_name: String,
+    pub step: String,
+    pub href: String,
+}
+
+/// Design 020: the illustrated road on the viewer's own home.
+pub struct JourneyMap {
+    pub pins: Vec<MapPin>,
+    /// SVG transform that puts the two companions beside the member.
+    pub companions: String,
+    /// `None` when every category is reached or waiting for a leader.
+    pub next: Option<MapNext>,
+}
+
+fn companions_at(stage: u8) -> Option<String> {
+    let (x, y, k) = MAP_PLACES.get(usize::from(stage).checked_sub(1)?)?.walk;
+    Some(format!("translate({x} {y}) scale({k})"))
+}
+
+pub fn journey_map(walking: u8, next: Option<MapNext>) -> JourneyMap {
+    JourneyMap {
+        pins: (1u8..)
+            .zip(&MAP_PLACES)
+            .map(|(n, p)| MapPin {
+                n,
+                name: stage_name(n.into()).to_string(),
+                here: n == walking,
+                left: p.left,
+                x: p.x / MAP_W * 100.0,
+                y: (p.y - MAP_TOP) / MAP_H * 100.0,
+            })
+            .collect(),
+        companions: companions_at(walking).unwrap_or_default(),
+        next,
+    }
+}
+
+/// The part of the map shown at the top of a stage page.
+pub struct StageScene {
+    /// x, y of a 230 × 111 crop.
+    pub x: u16,
+    pub y: u16,
+    /// Set on the stage the viewer is working through.
+    pub companions: Option<String>,
+    pub scripture: &'static str,
+}
+
+pub fn stage_scene(n: u8, walking: Option<u8>) -> Option<StageScene> {
+    let p = MAP_PLACES.get(usize::from(n).checked_sub(1)?)?;
+    let here = walking == Some(n);
+    Some(StageScene {
+        x: (p.x - 115.0).clamp(0.0, MAP_W - 230.0) as u16,
+        y: if here { p.walk.1 - 74 } else { p.y as u16 - 62 },
+        companions: here.then(|| companions_at(n)).flatten(),
+        scripture: match n {
+            1 => "“Follow Me, and I will make you fishers of men.” · Matthew 4:19",
+            2 => "“Like a tree planted by streams of water.” · Psalm 1:3",
+            3 => "“A city set on a hill cannot be hidden.” · Matthew 5:14",
+            _ => "“Entrust these to faithful people who teach others.” · 2 Timothy 2:2",
+        },
+    })
 }
 
 pub struct TrailNode {
@@ -155,10 +259,11 @@ pub struct JourneyPage {
     pub subtitle: String,
     pub log_href: String,
     pub back_href: Option<String>,
-    /// The viewer's own journey: action-first layout, storyline chapter & trail, private goals, rhythm & badges.
+    /// The viewer's own journey: journey map, action-first layout, trail, private goals, rhythm & badges.
     pub own: bool,
     pub rhythm_pill: Option<String>,
-    pub story: Option<StoryChapter>,
+    /// Design 020: the journey map, on the viewer's own page only.
+    pub map: Option<JourneyMap>,
     pub trail: Vec<TrailNode>,
     pub quick: Vec<QuickLog>,
     /// Recent stage-up celebration moments (past 7 days).
@@ -175,9 +280,9 @@ pub struct JourneyPage {
     pub badges: Vec<BadgeView>,
     pub earned_badge_count: usize,
     /// Design 007: the four stages, with the subject's overall stage marked.
-    /// Empty when there are no staged areas.
+    /// Empty when there are no staged areas, and on the viewer's own page (they have the map).
     pub road: Vec<RoadStep>,
-    /// "You’re here" or "Daniel is here".
+    /// "Daniel is here".
     pub here_label: String,
     /// Clear at-a-glance status for the overall stage card.
     pub overall_summary: Option<OverallSummary>,
@@ -604,13 +709,33 @@ pub struct LibraryPage {
     pub stages: Vec<StageCard>,
 }
 
+/// One category on a stage page.
+pub struct StageArea {
+    pub name: String,
+    pub expect: String,
+    /// The viewer's own progress; `None` on stages further ahead.
+    pub mine: Option<StageAreaProgress>,
+}
+
+pub struct StageAreaProgress {
+    pub reached: bool,
+    /// e.g. "Reached", "1 waiting to share with Grace", "Only you can see this".
+    pub status: String,
+    pub log_href: Option<String>,
+}
+
 #[derive(Template)]
 #[template(path = "library_stage.html")]
 pub struct LibraryStagePage {
     pub chrome: Chrome,
     pub stage: StageCard,
-    /// (area name, what to expect), in catalogue order.
-    pub areas: Vec<(String, String)>,
+    pub scene: Option<StageScene>,
+    /// The viewer's own journey page, where their map is.
+    pub map_href: &'static str,
+    /// (percent, "2 of 8 categories …") on the stage the viewer is working through.
+    pub progress: Option<(usize, String)>,
+    /// In catalogue order.
+    pub areas: Vec<StageArea>,
     pub prev: Option<u8>,
     pub next: Option<u8>,
 }

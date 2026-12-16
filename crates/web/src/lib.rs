@@ -19,9 +19,9 @@ use journey_core::{
     GoalEvent, GoalEventKind, GoalState, GroupArea, GroupMember, Horizon, Item, ItemState, Role, SEED_CATALOGUE,
     SNAPSHOT_MIN_STARTED, Scope, Source, TrendMonth, Window, YearMonth, active_years, area_view, can,
     can_confirm_subject, can_manage_cg_members, can_manage_zone, cg_focus, cg_trend, confirm_all_candidates,
-    daily_verse, group_area, group_engagement, last_updated, member_insights, milestone_badges, moved_up,
-    normalise_email, overall_stage, personal_rhythm, recent_stage_ups, replay, replay_goals, sha256_hex,
-    started_shared_areas, where_growing,
+    daily_verse, effective_stage, group_area, group_engagement, last_updated, member_insights, milestone_badges,
+    missing_activity, moved_up, normalise_email, overall_stage, personal_rhythm, recent_stage_ups, replay,
+    replay_goals, sha256_hex, stage_progress, started_shared_areas, where_growing,
 };
 use time::{Date, OffsetDateTime, UtcOffset};
 use worker::{Env, FormData, Headers, Method, Request, Response, Result, console_error, console_log, event};
@@ -185,7 +185,7 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
         (Method::Get, ["mylog"]) => app.my_log(flash).await,
         (Method::Get, ["quiz"]) => app.quiz().await,
         (Method::Get, ["library"]) => app.library(),
-        (Method::Get, ["library", "stages", n]) => app.library_stage(n),
+        (Method::Get, ["library", "stages", n]) => app.library_stage(n).await,
         (Method::Get, ["library", "verses"]) => app.library_verses(),
         (Method::Get, ["library", "books"]) => app.library_books(),
         (Method::Get, ["checkin"]) => app.checkin_form(flash).await,
@@ -485,8 +485,9 @@ impl App {
             .collect()
     }
 
-    /// Design 015: one stage across every staged area, in catalogue order.
-    fn library_stage(&self, n: &str) -> Result<Response> {
+    /// Design 015 + 020: one stage across every staged area, in catalogue order,
+    /// with the viewer's own progress on stages up to the one they're working through.
+    async fn library_stage(&self, n: &str) -> Result<Response> {
         let Some(n) = n
             .parse::<u8>()
             .ok()
@@ -497,22 +498,84 @@ impl App {
         let Some(stage) = self.stage_cards().into_iter().nth(n as usize - 1) else {
             return not_found();
         };
-        let areas = self
-            .cat
-            .areas
-            .iter()
-            .filter_map(|a| {
-                let s = a.stages.get(n as usize - 1)?;
-                Some((a.name.clone(), s.expect.clone().unwrap_or_else(|| s.next_step.clone())))
-            })
-            .collect();
+        // Only ever the signed-in person's own entries.
+        let ids = [self.me.id.as_str()];
+        let (events, leader) = futures::join!(self.store.events_for(&ids), self.leader_for(&self.me));
+        let (items, (leader, leader_fallback)) = (replay(&events?), leader?);
+        let carried = self.member_views(&items, self.carried());
+        let progress = stage_progress(self.cat, &carried);
+        let walking = progress.map(|p| p.walking);
+        let show_mine = walking.is_some_and(|w| n <= w);
+
+        let mut areas = Vec::new();
+        for area in &self.cat.areas {
+            let Some(s) = area.stages.get(n as usize - 1) else {
+                continue;
+            };
+            let reaches = |basis| {
+                area_view(self.cat, &area.id, &items, basis)
+                    .and_then(|v| effective_stage(area, &v))
+                    .is_some_and(|reached| reached >= n)
+            };
+            let mine = show_mine.then(|| {
+                let reached = reaches(self.carried());
+                let waiting = self.waiting_in(&items, &area.id);
+                let mut status = Vec::new();
+                if reached {
+                    status.push(if reaches(self.this_year()) {
+                        "Reached".to_string()
+                    } else {
+                        "Reached last year".to_string()
+                    });
+                } else if waiting > 0 {
+                    let who = leader.as_ref().map_or(leader_fallback, |l| l.first_name());
+                    status.push(format!("{waiting} waiting to share with {who}"));
+                }
+                if self.cat.is_member_only(area) {
+                    status.push("Only you can see this".to_string());
+                }
+                StageAreaProgress {
+                    reached,
+                    status: status.join(" · "),
+                    log_href: (!reached)
+                        .then(|| missing_activity(self.cat, &area.id, n, &items, self.this_year()))
+                        .flatten()
+                        .map(|t| format!("/log?for={}&type={t}&from=journey", self.me.id)),
+                }
+            });
+            areas.push(StageArea {
+                name: area.name.clone(),
+                expect: s.expect.clone().unwrap_or_else(|| s.next_step.clone()),
+                mine,
+            });
+        }
         html(LibraryStagePage {
             chrome: self.chrome(&format!("Stage {n} · {}", stage.name), None, "/library"),
             stage,
+            scene: stage_scene(n, walking),
+            map_href: if self.me.role() == Role::Member {
+                "/"
+            } else {
+                "/journey"
+            },
+            progress: progress.filter(|p| p.walking == n && p.total > 0).map(|p| {
+                (
+                    p.reached * 100 / p.total,
+                    format!("{} of {} categories reached so far", p.reached, p.total),
+                )
+            }),
             areas,
             prev: (n > 1).then(|| n - 1),
             next: (n < self.cat.stages.len() as u8).then(|| n + 1),
         })
+    }
+
+    /// How many of one person's `items` in this area wait for a leader.
+    fn waiting_in(&self, items: &[Item], area_id: &str) -> usize {
+        items
+            .iter()
+            .filter(|i| i.state.is_waiting() && self.cat.area_of(&i.activity_type) == Some(area_id))
+            .count()
     }
 
     fn library_verses(&self) -> Result<Response> {
@@ -636,11 +699,7 @@ impl App {
             if self.cat.is_member_only(area) && !self.can(Action::ViewGiving, &subject.id, None) {
                 continue;
             }
-            let waiting = items
-                .iter()
-                .filter(|i| i.state.is_waiting() && self.cat.area_of(&i.activity_type) == Some(area.id.as_str()))
-                .count();
-            let waiting = match (waiting, own, &leader) {
+            let waiting = match (self.waiting_in(&items, &area.id), own, &leader) {
                 (0, _, _) => None,
                 (n, true, Some(c)) => Some(format!("{n} waiting to share with {}", c.first_name())),
                 (n, true, None) => Some(format!("{n} waiting to share with {leader_fallback}")),
@@ -788,26 +847,9 @@ impl App {
         // Domain §6: summaries carry last year's per-year stages, so 1 January never lowers them.
         let carried = self.member_views(&items, self.carried());
         let overall = overall_stage(self.cat, &carried);
-        let overall_summary = overall.map(|ov| {
-            let mut total = 0usize;
-            let mut ready = 0usize;
-            for (area_id, view) in &carried {
-                let Some(area) = self.cat.area(area_id) else {
-                    continue;
-                };
-                if self.cat.is_member_only(area) || !area.in_overall {
-                    continue;
-                }
-                let AreaView::Stages { stage, .. } = view else {
-                    continue;
-                };
-                let defined = area.stages.iter().take_while(|s| s.rule.is_some()).count();
-                let effective = if *stage as usize >= defined { 4 } else { *stage };
-                total += 1;
-                if ov < 4 && effective > ov {
-                    ready += 1;
-                }
-            }
+        let progress = stage_progress(self.cat, &carried);
+        let overall_summary = overall.zip(progress).map(|(ov, p)| {
+            let (ready, total) = (p.reached, p.total);
             OverallSummary {
                 badge: if ov == 0 {
                     "Starting out".to_string()
@@ -829,16 +871,15 @@ impl App {
         });
 
         let started_shared = started_shared_areas(self.cat, &views);
-        let (rhythm_pill, story, trail) = if own {
-            self.build_story_and_trail(
+        let (rhythm_pill, map, trail) = if own {
+            self.build_map_and_trail(
                 &subject.id,
+                &items,
                 &views,
                 &carried,
                 &cards,
-                overall,
+                progress.map(|p| p.walking),
                 rhythm.as_ref(),
-                !stage_ups.is_empty(),
-                started_shared,
             )
         } else {
             (None, None, Vec::new())
@@ -882,7 +923,7 @@ impl App {
                 subject.name.clone()
             },
             subtitle: if own {
-                "Your Brighton Journey".into()
+                "Tap a stage to see what it looks like.".into()
             } else {
                 "Brighton Journey".into()
             },
@@ -894,7 +935,7 @@ impl App {
             back_href,
             own,
             rhythm_pill,
-            story,
+            map,
             trail,
             quick: if own { self.quick_logs(&items) } else { Vec::new() },
             stage_ups,
@@ -904,21 +945,14 @@ impl App {
             rhythm,
             badges,
             earned_badge_count,
-            road: overall.map_or_else(Vec::new, road),
-            here_label: if own {
-                "You’re here".into()
-            } else {
-                format!("{} is here", subject.first_name())
-            },
+            // Design 020: on your own page the map shows this.
+            road: overall.filter(|_| !own).map_or_else(Vec::new, road),
+            here_label: format!("{} is here", subject.first_name()),
             overall_summary,
-            overall_note: if own {
-                "Your overall stage is your lowest category stage.".into()
-            } else {
-                format!(
-                    "{}’s overall stage is their lowest category stage.",
-                    subject.first_name()
-                )
-            },
+            overall_note: format!(
+                "{}’s overall stage is their lowest category stage.",
+                subject.first_name()
+            ),
             focus,
             radar,
             radar_pending_msg,
@@ -929,101 +963,17 @@ impl App {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn build_story_and_trail(
+    fn build_map_and_trail(
         &self,
         subject_id: &str,
+        items: &[Item],
         views: &[(String, AreaView)],
         carried: &[(String, AreaView)],
         cards: &[Card],
-        overall: Option<u8>,
+        walking: Option<u8>,
         rhythm: Option<&RhythmView>,
-        has_stage_up: bool,
-        started_shared: usize,
-    ) -> (Option<String>, Option<StoryChapter>, Vec<TrailNode>) {
-        let reached_stage = overall.unwrap_or(0);
-        let number = if reached_stage >= 4 { 4 } else { reached_stage + 1 };
-
-        let mut total = 0usize;
-        let mut ready = 0usize;
-        for (area_id, view) in carried {
-            let Some(area) = self.cat.area(area_id) else {
-                continue;
-            };
-            if self.cat.is_member_only(area) || !area.in_overall {
-                continue;
-            }
-            let AreaView::Stages { stage, .. } = view else {
-                continue;
-            };
-            let defined = area.stages.iter().take_while(|s| s.rule.is_some()).count() as u8;
-            let effective = if *stage >= defined { 4 } else { *stage };
-            total += 1;
-            if effective >= number {
-                ready += 1;
-            }
-        }
-        let progress_pct = if reached_stage >= 4 {
-            100
-        } else if total == 0 {
-            0
-        } else {
-            ((ready * 100) / total).min(100) as u8
-        };
-        let progress_label = if reached_stage >= 4 {
-            format!("All {total} categories at Chapter 4")
-        } else {
-            format!("{ready} of {total} categories at Chapter {number}")
-        };
-        let (scene_key, scene_name, scripture_hint, tagline) = match number {
-            1 => (
-                "dawn",
-                "The Dawn Road",
-                "“Follow Me, and I will make you fishers of men.” · Matthew 4:19",
-                "Laying foundations of faith and taking your first steps with Jesus.",
-            ),
-            2 => (
-                "stream",
-                "By Living Waters",
-                "“Like a tree planted by streams of water.” · Psalm 1:3",
-                "Deepening roots in spiritual habits and serving in community.",
-            ),
-            3 => (
-                "hill",
-                "City on a Hill",
-                "“A city set on a hill cannot be hidden.” · Matthew 5:14",
-                "Stepping outward to bless others and share the gospel.",
-            ),
-            _ => (
-                "harvest",
-                "The Golden Harvest",
-                "“Entrust these to faithful people who teach others.” · 2 Timothy 2:2",
-                "Walking alongside others and passing on what you’ve learnt.",
-            ),
-        };
-        let tagline = tagline.to_string();
-        let companion_msg = if has_stage_up {
-            "New step reached this week! Pause and thank God for your growth."
-        } else if rhythm.is_some_and(|r| r.active_this_week) {
-            "You’ve taken a step this week — tap any stone below whenever you’re ready."
-        } else if started_shared > 0 {
-            "Good to see you back. Every small step counts — pick one stone on your trail."
-        } else {
-            "Every journey begins with one step. Tap your first stepping stone below."
-        }
-        .to_string();
-
-        let story = overall.map(|_| StoryChapter {
-            number,
-            reached_stage,
-            title: stage_name(number as usize).to_string(),
-            scene_key,
-            scene_name,
-            scripture_hint,
-            tagline,
-            companion_msg,
-            progress_pct,
-            progress_label,
-        });
+    ) -> (Option<String>, Option<JourneyMap>, Vec<TrailNode>) {
+        let number = walking.unwrap_or(1);
 
         let rhythm_pill = rhythm.map(|r| {
             if r.active_this_week {
@@ -1117,9 +1067,18 @@ impl App {
                     .iter()
                     .position(|(n, _)| !n.private_only && n.status == "ahead")
             });
-        if let Some(i) = pick_idx {
-            raw_nodes[i].0.status = "current";
-        }
+        let next = pick_idx.map(|i| {
+            let node = &mut raw_nodes[i].0;
+            node.status = "current";
+            MapNext {
+                area_name: node.area_name.clone(),
+                step: node.next_step.trim_start_matches("Next step: ").to_string(),
+                href: missing_activity(self.cat, &node.area_id, number, items, self.this_year()).map_or_else(
+                    || node.log_href.clone(),
+                    |t| format!("/log?for={subject_id}&type={t}&from=journey"),
+                ),
+            }
+        });
 
         const LANES: [&str; 4] = ["lane-c", "lane-l", "lane-c", "lane-r"];
         const LANDMARKS: [&str; 4] = ["lantern", "olive", "boat", "hill"];
@@ -1135,7 +1094,7 @@ impl App {
             })
             .collect();
 
-        (rhythm_pill, story, trail)
+        (rhythm_pill, walking.map(|w| journey_map(w, next)), trail)
     }
 
     fn build_queue_groups(&self, subjects: &[Person], items: &[Item]) -> Vec<QueueGroup> {
@@ -2806,7 +2765,7 @@ const ICON_512: &[u8] = include_bytes!("../static/icon-512.png");
 const ICON_MASKABLE: &[u8] = include_bytes!("../static/icon-maskable-512.png");
 const APPLE_TOUCH: &[u8] = include_bytes!("../static/apple-touch-icon.png");
 const ANIME_JS: &[u8] = include_bytes!("../static/anime.umd.min.js");
-const TWO_JS: &[u8] = include_bytes!("../static/two.min.js");
+const JOURNEY_MAP: &[u8] = include_bytes!("../static/journey-map.svg");
 const MOTION_JS: &[u8] = include_bytes!("../static/motion.js");
 
 /// The web app manifest, icons, and progressive motion assets.
@@ -2821,7 +2780,7 @@ fn app_assets(req: &Request) -> Result<Option<Response>> {
         "/icons/icon-maskable-512.png" => (ICON_MASKABLE, "image/png"),
         "/icons/apple-touch-icon.png" | "/apple-touch-icon.png" => (APPLE_TOUCH, "image/png"),
         "/assets/anime.umd.min.js" => (ANIME_JS, "application/javascript; charset=utf-8"),
-        "/assets/two.min.js" => (TWO_JS, "application/javascript; charset=utf-8"),
+        "/assets/journey-map.svg" => (JOURNEY_MAP, "image/svg+xml"),
         "/assets/motion.js" => (MOTION_JS, "application/javascript; charset=utf-8"),
         _ => return Ok(None),
     };

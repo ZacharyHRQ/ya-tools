@@ -3,7 +3,7 @@
 
 use time::Date;
 
-use crate::catalogue::{Catalogue, Display, STAGES};
+use crate::catalogue::{Area, Catalogue, Display, STAGES};
 use crate::events::Item;
 use crate::journey::{AreaView, Basis, area_view};
 
@@ -112,17 +112,56 @@ pub fn overall_stage(catalogue: &Catalogue, views: &[(String, AreaView)]) -> Opt
             if catalogue.is_member_only(area) || !area.in_overall {
                 return None;
             }
-            let AreaView::Stages { stage, .. } = view else {
-                return None;
-            };
-            let defined = area.stages.iter().take_while(|s| s.rule.is_some()).count();
-            Some(if *stage as usize >= defined {
-                STAGES as u8
-            } else {
-                *stage
-            })
+            effective_stage(area, view)
         })
         .min()
+}
+
+/// The stage a category counts as: having reached every stage defined so far
+/// counts as the last one. `None` for categories without stages.
+pub fn effective_stage(area: &Area, view: &AreaView) -> Option<u8> {
+    let AreaView::Stages { stage, .. } = view else {
+        return None;
+    };
+    let defined = area.stages.iter().take_while(|s| s.rule.is_some()).count();
+    Some(if *stage as usize >= defined {
+        STAGES as u8
+    } else {
+        *stage
+    })
+}
+
+/// Design 020: where a member is on the journey map.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StageProgress {
+    /// The stage they are working through ("You're here"): one above the
+    /// overall stage, or the last stage once reached (domain §5).
+    pub walking: u8,
+    /// Categories that have reached `walking`, of those that decide the overall
+    /// stage (never Giving or Membership).
+    pub reached: usize,
+    pub total: usize,
+}
+
+/// Pass views on `Basis::Carried`, like `overall_stage`. `None` if there are no
+/// staged areas.
+pub fn stage_progress(catalogue: &Catalogue, carried: &[(String, AreaView)]) -> Option<StageProgress> {
+    let walking = (overall_stage(catalogue, carried)? + 1).min(STAGES as u8);
+    let stages: Vec<u8> = carried
+        .iter()
+        .filter_map(|(area_id, view)| {
+            let area = catalogue.area(area_id)?;
+            if catalogue.is_member_only(area) || !area.in_overall {
+                return None;
+            }
+            effective_stage(area, view)
+        })
+        .collect();
+    Some(StageProgress {
+        walking,
+        reached: stages.iter().filter(|s| **s >= walking).count(),
+        total: stages.len(),
+    })
 }
 
 /// Smallest CG for which members see a shared focus: below this, a line about

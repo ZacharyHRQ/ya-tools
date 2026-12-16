@@ -58,3 +58,13 @@ see, or any permission.
 - Long names and larger text: labels must not cover the companions or each
   other at 320 px wide.
 - The stage count on home and on the stage page must come from the same function.
+
+## Changes made while building
+
+- `missing_activity` (`journey.rs`) was added so a Log link opens the form for
+  what is still missing (a verse, if the Gospel is already done).
+- The map tests have their own file, `tests/ui/specs/map.spec.ts`. One test logs
+  a member through all four stages and checks nothing overlaps at 320 and 390 px.
+- On screens under about 360 px, "You're here" sits beside "Stage N", and the
+  next-step card grows downwards, so labels never cover the companions.
+- `two.min.js` was also checked in `tests/smoke.sh`; that check is gone.
