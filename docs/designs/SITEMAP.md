@@ -18,6 +18,7 @@ stage of the artifact chain for its intent in `work/`.
 | 016 | [015-library-and-per-year.md](015-library-and-per-year.md) — per-year Giving, Prayer and Equipping (shared with 015) | [work/016-per-year-areas](../../work/016-per-year-areas/intent.md) | accepted (no Goldfish review) |
 | 017 | — | [work/017-zone-leader-role](../../work/017-zone-leader-role/intent.md) | not drafted (intent draft; anchor docs must change first) |
 | 018 | — | [work/018-home-page-reorder](../../work/018-home-page-reorder/intent.md) | not drafted (intent draft; domain §5 must change first) |
+| 020 | [020-journey-map.md](020-journey-map.md) — illustrated road on home, stage pages with own progress ([mockup](mockups/020-journey-map/index.html)) · 2026-12-16 · developer | [work/020-journey-map](../../work/020-journey-map/intent.md) | accepted (no Goldfish review; pastor sign-off pending) |
 
 Status values: `draft` → `in review` (EGM goldfish) → `accepted` (human) → `implemented`.
 Name files `docs/designs/NNN-slug.md` to match the intent number.
