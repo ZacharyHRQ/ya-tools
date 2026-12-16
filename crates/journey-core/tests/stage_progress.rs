@@ -146,3 +146,14 @@ fn the_log_link_points_at_what_is_still_missing() {
     assert_eq!(missing(&[], "membership", 1), None, "no requirement");
     assert_eq!(missing(&items(&[("pnp", "", d)]), "prayer", 1), None, "already reached");
 }
+
+#[test]
+fn the_log_link_skips_what_is_waiting_for_a_leader() {
+    let cat = seed();
+    let mut log = items(&[("gospel", "Mark", date!(2026 - 06 - 01))]);
+    log[0].state = ItemState::Pending;
+    assert_eq!(
+        missing_activity(&cat, "word", 1, &log, Basis::Year(2026)),
+        Some("verse")
+    );
+}

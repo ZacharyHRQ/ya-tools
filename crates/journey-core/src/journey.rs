@@ -87,7 +87,8 @@ pub fn area_view(catalogue: &Catalogue, area_id: &str, items: &[Item], basis: Ba
 }
 
 /// The first activity still missing for `area_id` to reach `stage`, so a Log
-/// link opens the right form. `None` if nothing is missing.
+/// link opens the right form. Entries waiting for a leader aren't asked for
+/// again. `None` if there is nothing left to log.
 pub fn missing_activity<'a>(
     catalogue: &'a Catalogue,
     area_id: &str,
@@ -100,7 +101,17 @@ pub fn missing_activity<'a>(
         (Some(Window::Year), Basis::Year(y) | Basis::Carried(y)) => Some(y),
         (None, _) => None,
     };
-    let counting = Counting::new(catalogue, items, year);
+    let logged: Vec<Item> = items
+        .iter()
+        .cloned()
+        .map(|mut i| {
+            if i.state.is_waiting() {
+                i.state = ItemState::Counts;
+            }
+            i
+        })
+        .collect();
+    let counting = Counting::new(catalogue, &logged, year);
     area.stages
         .iter()
         .take(stage as usize)

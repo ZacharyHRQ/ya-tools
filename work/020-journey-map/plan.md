@@ -68,3 +68,9 @@ see, or any permission.
 - On screens under about 360 px, "You're here" sits beside "Stage N", and the
   next-step card grows downwards, so labels never cover the companions.
 - `two.min.js` was also checked in `tests/smoke.sh`; that check is gone.
+- The verifier found three defects, now fixed and tested: pages were missing
+  `Cache-Control: no-store` (they always had been), Log could ask again for
+  something waiting for a leader, and Giving could read "Reached last year".
+- Waiting items read "1 waiting to share with Grace", the same words as home.
+- `docs/product-brief.md` and `docs/domain/brighton-journey.md` changed with the
+  intent and wait for policy owner sign-off.

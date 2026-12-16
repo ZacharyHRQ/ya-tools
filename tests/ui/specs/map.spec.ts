@@ -106,6 +106,14 @@ test("the marker and companions follow a member through every stage", async ({ b
   await log(["book=Acts", "book=Romans", ...verses(5, 6), "begin=Begin 3", ...Array(5).fill("pnp"), "equipping_module=One",
     "trip=Cambodia", "bc_project", "invite", "invitee_joined"]);
   await isAt(4);
+  await expect(page.locator(".stage-meter")).toContainText("of 8 categories");
+
+  await log(["book=Proverbs", ...verses(7, 8), "begin_taught=Begin 1", "pnp", "pnp", ...Array(7).fill("lesson=More"),
+    "trip=Batam", "invitee_joined", "baptised"]);
+  await isAt(4);
+  await page.goto("/");
+  await expect(page.locator(".map-walk")).toBeVisible();
+  await expect(page.locator(".map-next")).toHaveCount(0);
   await leader.close();
 });
 
@@ -124,6 +132,28 @@ test("two people see only their own progress on the same stage page", async ({ b
   expect(priya).not.toContain("for=daniel");
   expect(priya).toContain("0 of 8 categories");
   expect(await read("daniel")).not.toContain("0 of 8 categories");
+});
+
+test("a stage page says what is waiting and what was reached last year", async ({ page, context, baseURL }) => {
+  await signIn(context, baseURL!, "hannah");
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+  const lastYear = `${Number(today.slice(0, 4)) - 1}-06-01`;
+  for (const [type, value, date] of [["gospel", "Mark", today], ["lesson", "One", lastYear], ["gave", "≥10% of income", lastYear]]) {
+    const res = await page.request.post("/log", {
+      form: { for: "hannah", type, value, date, request_key: `stage-${type}-${Date.now()}` },
+      headers: { Origin: baseURL! },
+      maxRedirects: 0,
+    });
+    expect(res.status(), type).toBe(303);
+  }
+  await page.goto("/library/stages/1");
+  const area = (name: string) => page.locator(".expect > div").filter({ has: page.locator("dt", { hasText: name }) });
+  await expect(area("Growing in Word")).toContainText("1 waiting to share with Elijah");
+  await expect(area("Growing in Word").getByRole("link")).toHaveAttribute("href", /type=verse/);
+  await expect(area("Equipping")).toContainText("Reached last year");
+  await expect(area("Giving")).toContainText("Only you can see this");
+  await expect(area("Giving")).not.toContainText("Reached");
+  await expect(area("Giving").getByRole("link")).toHaveText("Log");
 });
 
 test("a leader sees the overall stage, not a map, for a member", async ({ page, context, baseURL }) => {

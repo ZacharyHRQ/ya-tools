@@ -518,7 +518,9 @@ impl App {
                     .is_some_and(|reached| reached >= n)
             };
             let mine = show_mine.then(|| {
-                let reached = reaches(self.carried());
+                // Only areas that decide the overall stage carry over the new year (domain §6).
+                let carries = !self.cat.is_member_only(area);
+                let reached = reaches(if carries { self.carried() } else { self.this_year() });
                 let waiting = self.waiting_in(&items, &area.id);
                 let mut status = Vec::new();
                 if reached {
@@ -2693,7 +2695,10 @@ fn slugify_id(raw: &str, fallback: &str) -> String {
 
 pub fn html(page: impl Template) -> Result<Response> {
     let body = page.render().map_err(|e| worker::Error::RustError(e.to_string()))?;
-    Response::from_html(body)
+    let mut res = Response::from_html(body)?;
+    // Pages show someone's own journey: never keep a copy, e.g. on a shared phone.
+    res.headers_mut().set("Cache-Control", "no-store")?;
+    Ok(res)
 }
 
 pub fn message(status: u16, heading: &str, body: &str) -> Result<Response> {

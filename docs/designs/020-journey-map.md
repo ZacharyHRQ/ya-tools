@@ -52,7 +52,7 @@ Scripture line. Links: "Back to my map", plus the existing previous/next.
 
 | Stage opened | Shown for each category |
 |---|---|
-| Already reached, or being worked through | What to expect, "Reached" or not yet, "Waiting for your CGL" where it applies, and a Log link if not reached |
+| Already reached, or being worked through | What to expect, "Reached" or not yet, "1 waiting to share with Grace" where it applies (the same words as home), and a Log link if something is still to be logged |
 | Further ahead | What to expect only. No empty circles, no count |
 
 - On the stage being worked through: "2 of 8 categories reached so far" with a
@@ -88,7 +88,7 @@ Scripture line. Links: "Back to my map", plus the existing previous/next.
 
 - **Privacy:** the stage page reads only the signed-in viewer's own entries. It
   takes no person id, so nobody else's progress can be requested. HTML responses
-  keep `Cache-Control: no-store`.
+  now send `Cache-Control: no-store`.
 - **Movement:** the "Stage N" label moves from pin to page using the
   cross-page transitions already on in `base.html`; browsers without them just
   load the page. Off under reduced motion.

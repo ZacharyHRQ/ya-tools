@@ -229,6 +229,8 @@ expect_contains "$here" "Reached" "reached categories say so"
 ahead=$(get daniel /library/stages/2)
 expect_missing "$ahead" "reached so far" "a stage ahead shows no count"
 expect_missing "$ahead" 'class="stage-mark' "a stage ahead shows no marks"
+expect_contains "$page" 'class="map-walk"' "the companions are on the map"
+expect_contains "$(curl -sS -D - -o /dev/null -H "Cookie: dev_person=daniel; seen_guide=1" "$BASE/library/stages/1" | tr 'A-Z' 'a-z')" "cache-control: no-store" "personal pages are never stored"
 ok "journey map and personal stage pages"
 
 # Design 011: reflections shared with the CG
