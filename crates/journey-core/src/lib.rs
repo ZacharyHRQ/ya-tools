@@ -32,9 +32,12 @@ pub use events::{
     Event, EventKind, Item, ItemState, NotAllowed, Note, Source, confirm_all_candidates, next_state, replay,
 };
 pub use goals::{Goal, GoalEvent, GoalEventKind, GoalState, Horizon, replay_goals};
-pub use group::{CgFocus, FOCUS_MIN_MEMBERS, GroupArea, GroupMember, cg_focus, group_area, overall_stage};
+pub use group::{
+    CgFocus, FOCUS_MIN_MEMBERS, GroupArea, GroupMember, StageProgress, cg_focus, effective_stage, group_area,
+    overall_stage, stage_progress,
+};
 pub use insights::{CategoryScore, MemberInsights, SNAPSHOT_MIN_STARTED, member_insights, started_shared_areas};
-pub use journey::{AreaView, Basis, YearMonth, active_years, area_view, last_updated};
+pub use journey::{AreaView, Basis, YearMonth, active_years, area_view, last_updated, missing_activity};
 pub use trend::{TrendMonth, cg_trend, moved_up};
 
 /// The seed catalogue shipped with the app (`catalogue/catalogue.toml`).

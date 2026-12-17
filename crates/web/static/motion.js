@@ -168,87 +168,16 @@
     });
   };
 
-  const initStoryboardCanvas = () => {
-    if (!canAnimate || typeof window.Two !== "function") return;
-    const host = document.querySelector(".storyboard-canvas[data-scene]");
-    if (!host) return;
-
-    try {
-      const w = host.clientWidth || 360;
-      const h = host.clientHeight || 220;
-      const scene = host.dataset.scene || "dawn";
-      const two = new window.Two({
-        type: window.Two.Types.canvas,
-        width: w,
-        height: h,
-        autostart: true,
-      }).appendTo(host);
-      if (two.renderer && two.renderer.domElement) {
-        two.renderer.domElement.style.width = "100%";
-        two.renderer.domElement.style.height = "100%";
-        two.renderer.domElement.style.display = "block";
-      }
-
-      const palette = {
-        dawn: ["#fef3c7", "#fde68a", "#99f6e4"],
-        stream: ["#e0f2fe", "#a7f3d0", "#fef3c7"],
-        hill: ["#fed7aa", "#fef3c7", "#c7d2fe"],
-        harvest: ["#fef08a", "#fde68a", "#bbf7d0"],
-      }[scene] || ["#fef3c7", "#a7f3d0"];
-
-      const clouds = [
-        two.makeEllipse(w * 0.22, h * 0.2, 46, 12),
-        two.makeEllipse(w * 0.65, h * 0.14, 58, 14),
-      ];
-      clouds.forEach((c, idx) => {
-        c.fill = "rgba(255,255,255,0.12)";
-        c.noStroke();
-        c._vx = idx === 0 ? 0.16 : 0.11;
-      });
-
-      const motes = [];
-      for (let i = 0; i < 16; i++) {
-        const dot = two.makeCircle((w * ((i * 37) % 100)) / 100, (h * ((i * 53) % 100)) / 100, 1.4 + (i % 3) * 0.9);
-        dot.fill = palette[i % palette.length];
-        dot.noStroke();
-        dot._baseX = dot.position.x;
-        dot._phase = i * 0.65;
-        dot._speedY = 0.12 + (i % 4) * 0.05;
-        motes.push(dot);
-      }
-
-      let t = 0;
-      two.bind("update", () => {
-        t += 0.03;
-        clouds.forEach((c) => {
-          c.position.x += c._vx;
-          if (c.position.x - 70 > two.width) c.position.x = -70;
-        });
-        motes.forEach((m) => {
-          m.position.y -= m._speedY;
-          m.position.x = m._baseX + Math.sin(t + m._phase) * 8;
-          m.opacity = 0.22 + 0.45 * (0.5 + 0.5 * Math.sin(t * 1.4 + m._phase));
-          if (m.position.y < -6) {
-            m.position.y = two.height + 6;
-          }
-        });
-      });
-
-      if (typeof window.ResizeObserver === "function") {
-        const ro = new ResizeObserver(() => {
-          if (!host.clientWidth || !host.clientHeight) return;
-          two.renderer.setSize(host.clientWidth, host.clientHeight);
-        });
-        ro.observe(host);
-        return { two, ro };
-      }
-      return { two, ro: null };
-      return { two, ro };
-    } catch {
-      return null;
-      // Fallback cleanly to SVG/CSS gradient background if Canvas renderer is unavailable.
-    }
-  };
+  // Design 020: the tapped pin's "Stage N" label moves to the stage page (cross-page view transition).
+  window.addEventListener("pageswap", (e) => {
+    document.querySelectorAll(".map-stage").forEach((el) => el.style.removeProperty("view-transition-name"));
+    const url = e.viewTransition && e.activation && e.activation.entry && e.activation.entry.url;
+    if (!url) return;
+    const path = new URL(url).pathname;
+    const pin = Array.from(document.querySelectorAll(".map-pins a")).find((a) => a.pathname === path);
+    const label = pin && pin.querySelector(".map-stage");
+    if (label) label.style.setProperty("view-transition-name", "stage-label");
+  });
 
   const wireInteractive = () => {
     // Stepping-stone bottom sheet (<dialog id="node-sheet">) works with or without motion.
@@ -343,32 +272,7 @@
     if (!canAnimate) return;
     const { animate, stagger, spring, svg } = window.anime;
 
-    const canvasCtrl = initStoryboardCanvas();
     const ambientAnims = [];
-
-    const sbRays = document.querySelectorAll(".sb-rays");
-    if (sbRays.length) {
-      ambientAnims.push(
-        animate(sbRays, {
-          rotate: 360,
-          duration: 28000,
-          loop: true,
-          ease: "linear",
-        })
-      );
-    }
-    const sbSun = document.querySelectorAll(".sb-sun");
-    if (sbSun.length) {
-      ambientAnims.push(
-        animate(sbSun, {
-          scale: [1, 1.05],
-          alternate: true,
-          loop: true,
-          duration: 2800,
-          ease: "inOutSine",
-        })
-      );
-    }
 
     const banners = document.querySelectorAll(".flash, .celebrate");
     if (banners.length) {
@@ -387,7 +291,7 @@
 
     const sections = Array.from(
       document.querySelectorAll(
-        ".app .storyboard-stage, .app .action-hero, .app .overall, .app .engage-card, .app .auth-card, .app .focus, .app .card"
+        ".app .action-hero, .app .overall, .app .engage-card, .app .auth-card, .app .focus, .app .card"
       )
     ).slice(0, 8);
     if (sections.length) {
@@ -397,15 +301,6 @@
         duration: 360,
         delay: stagger(35),
         ease: "outQuad",
-      });
-    }
-
-    const chapterFill = document.querySelectorAll(".chapter-fill");
-    if (chapterFill.length) {
-      animate(chapterFill, {
-        scaleX: [0, 1],
-        duration: 560,
-        ease: "outQuart",
       });
     }
 
@@ -432,20 +327,16 @@
       );
     }
 
-    const motionBtn = document.getElementById("sb-motion-toggle");
-    if (motionBtn && (canvasCtrl || ambientAnims.length)) {
-      const storageKey = "bj-scene-paused";
+    const motionBtn = document.getElementById("motion-toggle");
+    if (motionBtn && ambientAnims.length) {
+      const storageKey = "bj-motion-paused";
       const applyPaused = (paused) => {
-        if (canvasCtrl && canvasCtrl.two) {
-          if (paused) canvasCtrl.two.pause();
-          else canvasCtrl.two.play();
-        }
         ambientAnims.forEach((anim) => {
           if (!anim) return;
           if (paused && typeof anim.pause === "function") anim.pause();
           else if (!paused && typeof anim.play === "function") anim.play();
         });
-        motionBtn.textContent = paused ? "Play scene" : "Pause scene";
+        motionBtn.textContent = paused ? "Play motion" : "Pause motion";
         try {
           window.sessionStorage.setItem(storageKey, paused ? "1" : "0");
         } catch {
@@ -462,7 +353,7 @@
       motionBtn.hidden = false;
       applyPaused(initialPaused);
       motionBtn.addEventListener("click", () => {
-        applyPaused(motionBtn.textContent === "Pause scene");
+        applyPaused(motionBtn.textContent === "Pause motion");
       });
     }
 

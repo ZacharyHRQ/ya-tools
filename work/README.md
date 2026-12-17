@@ -33,6 +33,7 @@ code + tests → PR
 | 016 | Per-year counting for Giving, Prayer and Equipping (calendar year; Giving averages band values) | building (with 015; plan in `work/015-milestone-library/plan.md`) | 002, 015 |
 | 017 | Zone leader / Super Admin role (Huiting): sees every YA CG (one at a time), verifies CGLs, manages accounts & CGs (absorbs 010) | building (accepted 2026-12-13; anchor docs updated) | 001 |
 | 018 | Home page & modern engagement UX: action-first home, insights threshold (`>= 3`), daily verse, private rhythm & badges, 30-day engagement rate | building (accepted 2026-12-13; anchor docs updated) | 007, 009 |
+| 020 | Journey map: illustrated road with the four stages; tap a stage to open it (mockup in `docs/designs/mockups/020-journey-map/`) | building (plan approved 2026-12-16) | 007, 015, 018 |
 
 Status values: `intent: draft` → `intent: accepted` → `spec: draft` →
 `spec: accepted` → `plan: approved` → `building` → `in review` → `done`.

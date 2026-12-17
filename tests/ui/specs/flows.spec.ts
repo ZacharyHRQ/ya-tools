@@ -96,7 +96,6 @@ test("member explores the winding stepping-stone trail and bottom sheet", async 
   await signIn(context, baseURL!, "daniel");
   const errors = watchErrors(page);
   await page.goto("/");
-  await expect(page.locator(".storyboard-stage")).toContainText("Chapter");
   await expect(page.locator(".trail-node.is-current")).toHaveCount(1);
 
   await page.locator(".trail-node.is-current").click();

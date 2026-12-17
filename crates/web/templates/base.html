@@ -130,33 +130,61 @@
   /* Numbers line up and don't jitter. */
   .overview .txt, .headline, .detail, .meta, .month, .chip, .waiting, .engage-pct, .badge-count { font-variant-numeric: tabular-nums; }
 
-  /* Action-first hero, Journeying-with-Christ Living Storyboard & modern engagement */
+  /* Action-first hero & modern engagement */
   .head-pills { display: flex; align-items: center; gap: var(--s2); flex: none; }
   .rhythm-pill { display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s3); border-radius: 999px; background: var(--green-soft); color: var(--green); font-size: 12px; font-weight: 700; text-decoration: none; white-space: nowrap; }
 
-  .storyboard-stage { position: relative; overflow: hidden; contain: layout style paint; border-radius: var(--r-lg); corner-shape: squircle; margin-bottom: var(--s4); color: #f8fafc; box-shadow: 0 12px 28px rgba(19, 34, 31, 0.14); border: 1px solid rgba(255, 255, 255, 0.22); }
-  .storyboard-stage.scene-dawn { background: linear-gradient(155deg, #d97706 0%, #b45309 28%, #0f766e 74%, #0b3b36 100%); }
-  .storyboard-stage.scene-stream { background: linear-gradient(155deg, #0284c7 0%, #0d9488 46%, #065f46 82%, #064e3b 100%); }
-  .storyboard-stage.scene-hill { background: linear-gradient(155deg, #c2410c 0%, #9a3412 34%, #4338ca 76%, #1e1b4b 100%); }
-  .storyboard-stage.scene-harvest { background: linear-gradient(155deg, #f59e0b 0%, #b45309 36%, #14532d 78%, #052e16 100%); }
-  .storyboard-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; overflow: hidden; }
-  .storyboard-art { position: relative; z-index: 1; display: block; width: 100%; height: 132px; pointer-events: none; }
-  .sb-sun { transform-box: fill-box; transform-origin: center; }
-  .storyboard-overlay { position: relative; z-index: 2; padding: var(--s3) var(--s4) var(--s4); background: linear-gradient(180deg, rgba(12, 24, 21, 0.44) 0%, rgba(12, 24, 21, 0.78) 100%); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-top: 1px solid rgba(255, 255, 255, 0.16); }
-  .storyboard-top { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); flex-wrap: wrap; }
-  .sb-top-right { display: inline-flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
-  .sb-motion-toggle { min-height: 28px; padding: 2px var(--s2); border-radius: 999px; border: 1px solid rgba(254, 243, 199, 0.38); background: rgba(12, 24, 21, 0.45); color: #fef3c7; font: inherit; font-size: 11px; font-weight: 600; line-height: 1.2; cursor: pointer; white-space: nowrap; }
-  .sb-motion-toggle:focus-visible { outline: 2px solid #fef3c7; outline-offset: 2px; }
-  .storyboard-overlay h2 { font-size: 21px; line-height: 1.2; margin: var(--s1) 0 2px; color: #ffffff; }
-  .chapter-pill { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: #fef3c7; background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(254, 243, 199, 0.36); border-radius: 999px; padding: 2px var(--s2); }
-  .storyboard-scripture { font-family: var(--serif); font-style: italic; font-size: 13px; color: #fde68a; margin: 2px 0 var(--s1); }
-  .story-tagline { font-size: 13px; color: rgba(248, 250, 252, 0.90); margin: 0; }
-  .companion-bubble { display: flex; align-items: flex-start; gap: var(--s2); margin-top: var(--s3); padding: var(--s2) var(--s3); border-radius: var(--r-md); background: rgba(255, 255, 255, 0.95); color: var(--ink); font-size: 13px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14); }
-  .companion-bubble .ic { color: var(--green); margin-top: 2px; }
-  .chapter-meter { margin-top: var(--s3); }
-  .chapter-bar { width: 100%; height: 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.22); overflow: hidden; margin-bottom: var(--s1); }
-  .chapter-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #fbbf24 0%, #34d399 100%); transform-origin: left center; }
-  .storyboard-overlay .meta { color: rgba(248, 250, 252, 0.88); }
+  /* Design 020: journey map. Artwork is /assets/journey-map.svg; --x and --y place each pin's tip in % of the map. */
+  :root { --pin: #b45309; }
+  .journey-map { margin: calc(var(--s4) * -1) calc(var(--s4) * -1) var(--s4); }
+  .map-art { position: relative; container-type: inline-size; aspect-ratio: 390 / 600; }
+  .map-art > img, .map-walk, .stage-scene > * { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+  .map-pins { list-style: none; margin: 0; padding: 0; }
+  .map-pins a { position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); display: flex; align-items: flex-end; gap: var(--s1); min-height: 46px; color: var(--green-deep); text-decoration: none; transform: translate(-17px, -100%); }
+  .map-pins .left a { left: auto; right: calc(100% - var(--x) * 1%); flex-direction: row-reverse; transform: translate(17px, -100%); }
+  .map-pin { flex: none; width: 34px; height: 42px; filter: drop-shadow(0 2px 2px rgba(19, 34, 31, 0.28)); }
+  .map-pin path { fill: var(--surface); stroke: var(--green); stroke-width: 2.4; }
+  .map-pin text { fill: var(--green); font: 700 13px var(--sans); text-anchor: middle; }
+  .here .map-pin path { fill: var(--pin); stroke: #ffffff; }
+  .here .map-pin text { fill: #ffffff; }
+  .map-label { max-width: min(200px, calc((100 - var(--x)) * 1cqi - 26px)); padding: 6px 11px 7px; border-radius: var(--s3); background: var(--surface); box-shadow: 0 2px 8px rgba(19, 34, 31, 0.18); line-height: 1.2; transition: transform 160ms var(--ease-out); }
+  .left .map-label { max-width: min(200px, calc(var(--x) * 1cqi - 26px)); }
+  .map-pins li:last-child .map-label { max-width: 162px; }
+  .map-stage { display: block; width: fit-content; font-size: 12px; color: var(--muted); }
+  .map-label b { font: 600 clamp(13px, 3.85cqi, 15px)/1.2 var(--serif); }
+  .map-here { display: block; width: fit-content; margin-top: 5px; padding: 2px 9px; border-radius: 999px; background: var(--pin); color: #ffffff; font-size: 12px; font-weight: 600; }
+  @container (max-width: 360px) {
+    .map-label { display: grid; grid-template-columns: auto 1fr; gap: 1px 6px; align-items: center; padding: 5px 7px; max-width: calc((100 - var(--x)) * 1cqi - 22px); }
+    .left .map-label { max-width: calc(var(--x) * 1cqi - 22px); }
+    .map-pins li:last-child .map-label { max-width: 150px; }
+    .map-label b { grid-area: 2 / 1 / 3 / 3; font-size: 12.5px; }
+    .map-here { grid-area: 1 / 2; margin: 0; padding: 1px 6px; font-size: 11px; }
+  }
+  .map-pins a:active .map-label { transform: scale(0.97); }
+  /* Starts just below the companions' feet and grows downwards, so long steps never cover them. */
+  .map-next { position: relative; margin: -22% var(--s3) 0; display: flex; align-items: center; gap: var(--s3); min-height: 60px; padding: var(--s3) var(--s4); border-radius: var(--r-md); background: var(--surface); color: var(--ink); text-decoration: none; box-shadow: 0 4px 18px rgba(19, 34, 31, 0.2); }
+  .map-next > .ic { color: var(--pin); }
+  .map-next-text { min-width: 0; }
+  .map-next-text .meta { display: block; }
+  .map-next b { display: block; font: 600 16px/1.25 var(--serif); color: var(--green-deep); }
+  .map-next > .chev { margin-left: auto; color: var(--muted); rotate: -90deg; }
+  .trail-tools { display: inline-flex; align-items: baseline; gap: var(--s3); }
+
+  .stage-scene { position: relative; aspect-ratio: 230 / 111; margin: 0 calc(var(--s4) * -1) var(--s2); }
+  .stage-scene::after { content: ""; position: absolute; inset: 62% 0 0; background: linear-gradient(transparent, var(--paper)); }
+  .stage-links { display: flex; justify-content: space-between; gap: var(--s3); margin: 0 0 var(--s3); }
+  .stage-pill.stage-badge { width: fit-content; background: var(--pin); border-color: var(--pin); color: #ffffff; view-transition-name: stage-label; }
+  .stage-verse { margin: 0 0 var(--s4); text-wrap: balance; }
+  .stage-meter { margin-bottom: var(--s4); }
+  .stage-meter .engage-fill { background: var(--pin); }
+  .stage-meter p { margin: 0; }
+  .expect .mine { position: relative; padding-left: 34px; }
+  .expect .mine:has(.stage-log) { padding-right: 76px; }
+  .stage-mark { position: absolute; left: 0; top: var(--s2); width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line-strong); display: grid; place-items: center; font-size: 12px; font-weight: 700; color: var(--on-accent); }
+  .stage-mark.on { background: var(--green); border-color: var(--green); }
+  .expect div.mine:first-child .stage-mark { top: 0; }
+  .expect dd.meta { color: var(--muted); font-size: 13px; }
+  .expect dd.stage-log { position: absolute; right: 0; top: 50%; margin: 0; transform: translateY(-50%); }
 
   .story-trail-card h2 { font-size: 17px; margin: 0; }
   .trail-canvas-wrap { position: relative; overflow: hidden; margin-top: var(--s3); border-radius: var(--r-md); background: radial-gradient(circle at 50% 0%, rgba(15, 118, 110, 0.04) 0%, transparent 72%); }
@@ -595,7 +623,7 @@
     .js #busy.on { transition: none; }
     a, a.card, .pick a, .btn, .linkbtn, .overview a, details.area > summary, details.area > summary .ic, .summary-item .chev, .stage-card { transition: none; }
     a.card:hover, .pick a:hover, .stage-grid a:hover .stage-card, .btn:hover:not(:disabled) { transform: none; }
-    .stage-grid a:active .stage-card { transform: none; }
+    .stage-grid a:active .stage-card, .map-pins a:active .map-label { transform: none; }
     a.card:active, .pick a:active, .overview a:active, .btn:active:not(:disabled), .linkbtn:active:not(:disabled), .choice-btn:active:not(:disabled), .trail-node:active { transform: none; }
   }
   @media (prefers-reduced-motion: no-preference) {
@@ -646,7 +674,6 @@
     });
   })();
 </script>
-<script src="/assets/two.min.js" defer></script>
 <script src="/assets/anime.umd.min.js" defer></script>
 <script src="/assets/motion.js" defer></script>
 </body>

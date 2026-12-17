@@ -178,7 +178,6 @@ ok "one-tap quick log works with no person or date sent"
 [[ "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$BASE/manifest.webmanifest")" == "200 application/manifest+json" ]] || fail "manifest"
 [[ "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$BASE/icons/icon-192.png")" == "200 image/png" ]] || fail "icon"
 [[ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/assets/anime.umd.min.js")" == "200" ]] || fail "anime.js asset"
-[[ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/assets/two.min.js")" == "200" ]] || fail "two.js asset"
 [[ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/assets/motion.js")" == "200" ]] || fail "motion.js asset"
 expect_contains "$(get daniel /)" 'rel="manifest"' "pages link the manifest"
 ok "installable: manifest, icons, and motion assets served"
@@ -193,13 +192,9 @@ ok "all categories accept earlier dates"
 
 # Design 007 + 008 + 018: overall stage, modern home order, engagement, and CG by category
 page=$(get daniel /)
-expect_contains "$page" "Overall stage" "member sees an overall stage"
-expect_contains "$page" "Start every category to reach Stage 1" "overall stage uses growth wording before Stage 1"
-expect_contains "$page" "categories at Stage 1" "overall stage shows category progress"
 expect_contains "$page" "Where you’re growing" "action-first home highlights active growth"
 expect_contains "$page" "Today’s verse" "home offers daily verse recall"
 expect_contains "$page" "Your rhythm" "home shows private personal rhythm"
-expect_contains "$page" "Becoming a Multiplying Disciple" "the overall stage shows all four stages"
 grep -qE 'href="/log\?for=daniel(&amp;|&#38;|&#x26;|&)type=gospel(&amp;|&#38;|&#x26;|&)from=journey"' <<<"$page" || fail "expanded summary links directly to Growing in Word log form"
 expect_contains "$page" "Read a gospel" "expanded summary shows category log button"
 caleb_page=$(get caleb /)
@@ -208,12 +203,35 @@ expect_missing "$caleb_page" 'class="radarchart"' "radar stays hidden until 3 sh
 expect_contains "$caleb_page" "First steps ahead" "new member sees inviting first steps"
 priya_page=$(get priya /)
 expect_missing "$priya_page" 'class="radarchart"' "member with <3 started categories sees no empty radar"
+led_page=$(get grace /members/daniel)
+expect_contains "$led_page" "Overall stage" "CGL sees a member's overall stage"
+expect_contains "$led_page" "Start every category to reach Stage 1" "overall stage uses growth wording before Stage 1"
+expect_contains "$led_page" "categories at Stage 1" "overall stage shows category progress"
+expect_contains "$led_page" "Becoming a Multiplying Disciple" "the overall stage shows all four stages"
 members_page=$(get grace /members)
 expect_contains "$members_page" "Overall:" "CGL sees each member's overall stage"
 expect_contains "$members_page" "Your CG by category" "CGL sees the CG by category"
 expect_contains "$members_page" "Past 30 days" "CGL sees 30-day CG engagement rate"
 [[ "$(status daniel /members)" == "404" ]] || fail "members must not see the CG by category"
 ok "overall stage, modern action-first home, engagement rate, and CG by category checks pass"
+
+# Design 020: the journey map on your own home, and stage pages with your own progress
+for n in 1 2 3 4; do expect_contains "$page" "href=\"/library/stages/$n\"" "the map links to stage $n"; done
+[[ "$(grep -o 'class="map-here"' <<<"$page" | wc -l | tr -d ' ')" == "1" ]] || fail "You’re here shows exactly once"
+expect_contains "$page" "Your next step" "the map offers a next step"
+expect_missing "$page" "Overall stage" "the map replaces the overall stage list on your own page"
+expect_missing "$led_page" 'class="journey-map"' "a leader sees no map for a member"
+[[ "$(status daniel /assets/journey-map.svg)" == "200" ]] || fail "the map artwork loads"
+here=$(get daniel /library/stages/1)
+expect_contains "$here" "of 8 categories reached so far" "the stage being worked through counts shared categories only"
+expect_contains "$here" "Only you can see this" "Giving is marked private"
+expect_contains "$here" "Reached" "reached categories say so"
+ahead=$(get daniel /library/stages/2)
+expect_missing "$ahead" "reached so far" "a stage ahead shows no count"
+expect_missing "$ahead" 'class="stage-mark' "a stage ahead shows no marks"
+expect_contains "$page" 'class="map-walk"' "the companions are on the map"
+expect_contains "$(curl -sS -D - -o /dev/null -H "Cookie: dev_person=daniel; seen_guide=1" "$BASE/library/stages/1" | tr 'A-Z' 'a-z')" "cache-control: no-store" "personal pages are never stored"
+ok "journey map and personal stage pages"
 
 # Design 011: reflections shared with the CG
 shared="Shared thought $RANDOM"

@@ -86,6 +86,39 @@ pub fn area_view(catalogue: &Catalogue, area_id: &str, items: &[Item], basis: Ba
     }
 }
 
+/// The first activity still missing for `area_id` to reach `stage`, so a Log
+/// link opens the right form. Entries waiting for a leader aren't asked for
+/// again. `None` if there is nothing left to log.
+pub fn missing_activity<'a>(
+    catalogue: &'a Catalogue,
+    area_id: &str,
+    stage: u8,
+    items: &[Item],
+    basis: Basis,
+) -> Option<&'a str> {
+    let area = catalogue.area(area_id)?;
+    let year = match (area.window, basis) {
+        (Some(Window::Year), Basis::Year(y) | Basis::Carried(y)) => Some(y),
+        (None, _) => None,
+    };
+    let logged: Vec<Item> = items
+        .iter()
+        .cloned()
+        .map(|mut i| {
+            if i.state.is_waiting() {
+                i.state = ItemState::Counts;
+            }
+            i
+        })
+        .collect();
+    let counting = Counting::new(catalogue, &logged, year);
+    area.stages
+        .iter()
+        .take(stage as usize)
+        .filter_map(|s| s.rule.as_ref())
+        .find_map(|r| counting.missing(r))
+}
+
 /// Years in which the member has counted entries in this area, newest first.
 pub fn active_years(catalogue: &Catalogue, area_id: &str, items: &[Item]) -> Vec<i32> {
     let mut years: Vec<i32> = items
@@ -262,6 +295,21 @@ impl<'a> Counting<'a> {
             .filter_map(|i| i.value.clone())
             .filter(|v| seen.insert(normalise(v)))
             .collect()
+    }
+
+    /// The activity type of the first unmet part of `rule`.
+    fn missing<'r>(&self, rule: &'r Rule) -> Option<&'r str> {
+        if self.meets(rule) {
+            return None;
+        }
+        match rule {
+            Rule::Always => None,
+            Rule::Average { activity_type, .. }
+            | Rule::Count { activity_type, .. }
+            | Rule::Distinct { activity_type, .. }
+            | Rule::Has { activity_type, .. } => Some(activity_type),
+            Rule::AllOf(rules) | Rule::OneOf(rules) => rules.iter().find_map(|r| self.missing(r)),
+        }
     }
 
     fn meets(&self, rule: &Rule) -> bool {

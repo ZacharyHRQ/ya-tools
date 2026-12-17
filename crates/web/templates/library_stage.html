@@ -1,13 +1,34 @@
 {% extends "base.html" %}
 {% block content %}
-<p><a href="/library">Back to the stages</a></p>
-<span class="stage-pill">Stage {{ stage.n }}</span>
+{% if let Some(s) = scene %}
+<div class="stage-scene" aria-hidden="true">
+  <img src="/assets/journey-map.svg#svgView(viewBox({{ s.x }},{{ s.y }},230,111))" alt="" width="230" height="111">
+  {% if let Some(c) = s.companions %}<svg viewBox="{{ s.x }} {{ s.y }} 230 111"><g transform="{{ c }}">{% include "_companions.html" %}</g></svg>{% endif %}
+</div>
+{% endif %}
+<p class="stage-links"><a href="{{ map_href }}">Back to my map</a><a href="/library">All stages</a></p>
+<span class="stage-pill stage-badge">Stage {{ stage.n }}</span>
 <h1 class="lib-title">{{ stage.name }}</h1>
 <p class="sub">{{ stage.line }}</p>
+{% if let Some(s) = scene %}<p class="verse stage-verse">{{ s.scripture }}</p>{% endif %}
+{% if let Some((pct, label)) = progress %}
+<div class="stage-meter">
+  <div class="engage-bar" aria-hidden="true"><div class="engage-fill" style="width: {{ pct }}%;"></div></div>
+  <p class="meta">{{ label }}. Giving and Membership are here too, but they don’t decide your stage.</p>
+</div>
+{% endif %}
 <section class="card" aria-labelledby="expect-h">
   <h2 id="expect-h" class="lib-h">What to expect</h2>
   <dl class="expect">
-  {% for (area, text) in areas %}<div><dt>{{ area }}</dt><dd>{{ text }}</dd></div>{% endfor %}
+  {% for a in areas %}<div{% if a.mine.is_some() %} class="mine"{% endif %}>
+    {% if let Some(m) = a.mine %}<span class="stage-mark{% if m.reached %} on{% endif %}" aria-hidden="true">{% if m.reached %}✓{% endif %}</span>{% endif %}
+    <dt>{{ a.name }}</dt>
+    <dd>{{ a.expect }}</dd>
+    {% if let Some(m) = a.mine %}
+    {% if !m.status.is_empty() %}<dd class="meta">{{ m.status }}</dd>{% endif %}
+    {% if let Some(href) = m.log_href %}<dd class="stage-log"><a class="btn small ghost" href="{{ href }}" aria-label="Log in {{ a.name }}">Log</a></dd>{% endif %}
+    {% endif %}
+  </div>{% endfor %}
   </dl>
 </section>
 <nav class="lib-pager" aria-label="Other stages">

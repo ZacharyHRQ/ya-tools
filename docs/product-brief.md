@@ -46,11 +46,12 @@ Authentication *(updated 2026-12-13)*: passwordless email magic-link sign-in via
    - **Overall stage:** each member has one overall stage (the lowest stage
      reached in every shared staged area) shown alongside the per-category
      breakdown *(proposed 2026-11-18, pending owner sign-off)*.
-3. **Home dashboard** — action-first member home (intent 018): Weekly check-in
-   and one-tap logging at the top, followed by personal goals, active growth
+3. **Home dashboard** — member home (intents 018 and 020): the **journey map**
+   at the top (one road, four stages, the member's own place and next step; each
+   stage opens its page) *(added 2026-12-16, pending policy owner sign-off)*, then
+   weekly check-in and one-tap logging, followed by personal goals, active growth
    ("Where you're growing"), daily verse practice, private personal weekly
-   rhythm & derived milestone badges, stage-up celebration moments, overall
-   stage, a per-member **category snapshot radar** (shown once 3 shared
+   rhythm & derived milestone badges, stage-up celebration moments, a per-member **category snapshot radar** (shown once 3 shared
    categories have started), and strengths/areas-to-grow insights alongside the
    10 categories (each grounded by a bible verse).
    - **Shared CG focus** *(proposed 2026-11-18, pending owner sign-off)*: every
